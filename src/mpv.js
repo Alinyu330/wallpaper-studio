@@ -102,8 +102,10 @@ class MpvController {
       '--framedrop=vo',           // 只在显示节奏内丢帧；解码丢帧是可见卡顿的来源
       `--scale=${scaler}`,
       `--input-ipc-server=${this.pipeName}`,
-      `--volume=${params.forceMute ? 0 : (params.volume ?? 0)}`,
-      params.forceMute ? '--mute=yes' : `--mute=${params.mute ? 'yes' : 'no'}`,
+      // 声音三态：forceMute（非前台槽）→ 静音；sound=false（用户关闭壁纸声音）→ 静音；
+      // mute（快捷静音）→ 静音。音量始终写入，取消静音后可立即恢复原音量。
+      `--volume=${Math.min(100, Math.max(0, Math.round(Number(params.volume) || 0)))}`,
+      (params.forceMute || params.sound === false || params.mute) ? '--mute=yes' : '--mute=no',
       `--speed=${params.speed ?? 1}`,
       `--brightness=${params.brightness ?? 0}`,
       `--contrast=${params.contrast ?? 0}`,
@@ -243,8 +245,14 @@ class MpvController {
     if (params.brightness !== undefined) this.setProperty('brightness', Number(params.brightness));
     if (params.contrast !== undefined) this.setProperty('contrast', Number(params.contrast));
     if (params.saturation !== undefined) this.setProperty('saturation', Number(params.saturation));
-    if (params.volume !== undefined && !p.forceMute) this.setProperty('volume', Number(params.volume));
-    if (params.mute !== undefined && !p.forceMute) this.setProperty('mute', !!params.mute);
+    if (params.volume !== undefined) {
+      this.setProperty('volume', Math.min(100, Math.max(0, Math.round(Number(params.volume) || 0))));
+    }
+    // sound 是「壁纸声音」总开关：关闭时静音但不丢音量，重新开启立即恢复
+    if (params.mute !== undefined || params.sound !== undefined) {
+      const off = !!p.forceMute || p.sound === false || !!p.mute;
+      this.setProperty('mute', off);
+    }
     if (params.paused !== undefined) this.setProperty('pause', !!params.paused);
     if (params.fit !== undefined) {
       if (params.fit === 'stretch') {

@@ -1147,6 +1147,119 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
 }
 .av-meter i.on { background: linear-gradient(180deg, #7c5cff, #4f8cff); }
 
+/* ---------- 吸顶工具栏（壁纸库 / 定时轮换） ---------- */
+/* #content 的顶部内边距交给吸顶条自己承担，这样滚动时工具栏能贴住可视区顶端，
+   顶部不会留出一条缝隙让下面的卡片透出来。 */
+#content { padding: 0 24px 22px; }
+.page { padding-top: 22px; }
+.page.has-sticky { padding-top: 0; }
+.page-sticky {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  background: var(--bg);
+  padding: 22px 0 12px;
+  margin-bottom: 6px;
+  /* 常驻细分割线：滚动时它才是「固定工具栏」，静止时也不显得突兀 */
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 10px 16px -18px rgba(0,0,0,.9);
+}
+.page-sticky .page-head { margin-bottom: 12px; }
+.page-sticky .filter-bar { margin-bottom: 0; }
+/* 吸顶条里允许横向滚动（窄窗口下按钮不换行挤压） */
+.page-sticky .head-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.page-sticky .head-actions::-webkit-scrollbar { display: none; }
+
+/* ---------- 筛选菜单 ---------- */
+.filter-wrap { position: relative; flex-shrink: 0; }
+.filter-btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  color: var(--text-dim);
+  font-size: 12.5px;
+  transition: all .15s;
+}
+.filter-btn:hover { color: var(--text); }
+.filter-btn.active { color: var(--text); border-color: var(--accent); }
+.filter-btn svg { width: 13px; height: 13px; }
+.filter-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  width: 248px;
+  max-height: 420px;
+  overflow-y: auto;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 8px;
+  z-index: 60;
+  display: none;
+  box-shadow: 0 22px 44px -20px rgba(0,0,0,.9);
+}
+.filter-menu.open { display: block; }
+.filter-group-title {
+  font-size: 11px;
+  color: var(--text-dim);
+  padding: 8px 8px 5px;
+  letter-spacing: .4px;
+}
+.filter-item {
+  display: flex; align-items: center; justify-content: space-between;
+  width: 100%;
+  padding: 7px 8px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: var(--text);
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+.filter-item:hover { background: var(--card-hover); }
+.filter-item.active { color: var(--accent2); font-weight: 600; }
+.filter-item .fi-check { font-size: 11px; opacity: 0; }
+.filter-item.active .fi-check { opacity: 1; }
+.filter-letters { display: flex; flex-wrap: wrap; gap: 4px; padding: 2px 6px 6px; }
+.filter-letter {
+  width: 27px; height: 25px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  color: var(--text-dim);
+  font-size: 11.5px;
+  cursor: pointer;
+}
+.filter-letter:hover { color: var(--text); border-color: var(--accent); }
+.filter-letter.active { background: var(--grad); border-color: transparent; color: #fff; }
+.filter-letter.dim { opacity: .3; }
+
+/* ---------- 搜索框清除按钮 ---------- */
+.search-clear {
+  display: none;
+  align-items: center; justify-content: center;
+  width: 16px; height: 16px;
+  border: none; border-radius: 999px;
+  background: rgba(255,255,255,.14);
+  color: var(--text-dim);
+  font-size: 10px;
+  line-height: 1;
+  cursor: pointer;
+  flex-shrink: 0;
+  padding: 0;
+}
+.search-clear:hover { background: rgba(255,255,255,.26); color: var(--text); }
+.search-clear.show { display: inline-flex; }
+
+/* ---------- 壁纸声音 ---------- */
+.pp-sound-row { padding: 10px 0 12px; margin-bottom: 2px; }
+.pp-sound-row .row-sub { line-height: 1.5; }
+#pp-volume-row.off { opacity: .45; }
+#pp-volume-row.off .preset-row { pointer-events: none; }
+
 /* ---------- 滚动条 ---------- */
 ::-webkit-scrollbar { width: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }

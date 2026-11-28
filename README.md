@@ -6,7 +6,7 @@
 
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
-![Version](https://img.shields.io/badge/version-1.21.2-7c5cff)
+![Version](https://img.shields.io/badge/version-1.22.0-7c5cff)
 
 ## 官网
 
@@ -15,12 +15,12 @@
 
 ## 下载
 
-**最新版 v1.21.2 安装包**（Windows 10 / 11 · x64 · 约 280 MB · 内置全格式解码器 + 精选壁纸 · GPL-3.0 开源并明确禁止闭源商用）：
+**最新版 v1.22.0 安装包**（Windows 10 / 11 · x64 · 约 280 MB · 内置全格式解码器 + 精选壁纸 · GPL-3.0 开源并明确禁止闭源商用）：
 
-> 本版修复：**一次性把几十张壁纸加入库失败**、**静态壁纸无法正常选择播放**，并持续优化 CPU / GPU / 内存占用。批量导入现在支持直接选整个文件夹递归收图、去重后一次入库，几十~几百张也只落盘一次；静态图片路径中的中文 / 空格 / `#` 等特殊字符不再导致加载失败黑屏；光标轮询共享缓存、视频引擎闲时降频，占用更低而观感不变。
+> 本版新增：**播放壁纸自带声音**（视频音轨可开关、音量独立调节）、**壁纸库与轮换区筛选排序**（添加时间 / 名称拼音 A→Z / 首字母，搜索框带一键清空）、**工具栏吸顶**（下滑浏览也随时可用）。同时修复：应用内下载完成后**闪退却装不上**、部分情况下**动态壁纸选了不播放**、**软件偶发卡死点击无响应**、**搜索栏偶发打不了字**；调节定时轮换参数时窗口不再变透明。
 
-- 国内加速①：[gh-proxy.com 下载](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe)
-- 国内加速②：[ghfast.top 下载](https://ghfast.top/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe)
+- 国内加速①：[gh-proxy.com 下载](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe)
+- 国内加速②：[ghfast.top 下载](https://ghfast.top/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe)
 - GitHub 直连：[Releases 页面](https://github.com/Alinyu330/wallpaper-studio/releases)（含全部历史版本）
 
 > 已安装旧版？客户端「设置 → 检查更新」即可应用内一键更新，无需重新下载安装包。
@@ -91,6 +91,7 @@
 
 | 版本 | 国内加速下载 | GitHub 直连 |
 |---|---|---|
+| v1.22.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe) |
 | v1.21.2 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe) |
 | v1.21.1 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.1/WallpaperStudio-Setup-1.21.1.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.1/WallpaperStudio-Setup-1.21.1.exe) |
 | v1.21.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.0/WallpaperStudio-Setup-1.21.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.0/WallpaperStudio-Setup-1.21.0.exe) |
@@ -129,6 +130,28 @@
 | v1.1.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.1.0/WallpaperStudio-Setup-1.1.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.1.0/WallpaperStudio-Setup-1.1.0.exe) |
 
 > 各版本更新内容见下方「新增功能与修复问题」分节与 [官网更新日志](https://wallpaper-studio.pages.dev/#changelog)；更早版本（v1.0.0）见 [Releases 页面](https://github.com/Alinyu330/wallpaper-studio/releases)。
+
+## v1.22.0 壁纸声音、筛选排序与稳定性修复
+
+**新增功能**
+
+- **播放壁纸自带声音** —— 视频壁纸现在可以出声音：右侧「壁纸调节 → 播放壁纸声音」开关一键开启 / 关闭，音量 0~100 独立调节（含 0 / 25 / 50 / 70 / 100 固定点），另有「静音」快捷按钮。关闭开关只静音、不丢音量，重新打开立即恢复；切换壁纸时会沿用该壁纸自己的声音设置。默认开启、音量 60%，嫌吵可在参数面板关掉
+- **壁纸库筛选与排序** —— 搜索框左侧新增「筛选」菜单：按**添加时间**（最新/最早在前）、**名称拼音**（A→Z / Z→A）、**按类型分组**排序，还可按**首字母 A~Z / #** 快速筛出某一类壁纸；首字母按钮会按当前库内容自动置灰无结果的字母
+- **搜索栏一键清空** —— 输入内容后搜索框右侧出现 ✕，点一下清空并立即恢复列表，焦点仍留在输入框可继续输入
+- **工具栏吸顶** —— 壁纸库的「暂停壁纸 / 下一张 / 停止使用 / 添加壁纸文件 / 添加网页壁纸」以及筛选、搜索固定在页面顶部，向下滚动浏览壁纸时始终可见可用
+- **定时轮换区改造** —— 启用开关、切换间隔、切换顺序、轮换范围全部移到页面顶部；新增与壁纸库一致的搜索框与筛选（排序 + 首字母），自定义轮换列表同样支持；调节这些参数时**窗口不再自动变透明**，看清自己在点什么
+
+**修复问题**
+
+- **应用内下载完成后闪退、版本却没更新** —— 根因是 NSIS 安装器启动时若检测到旧实例仍在运行，静默模式（`/S`）会直接放弃安装；旧实现拉起安装器 300ms 后就退出，Electron 异步退出还没完成，安装器早已判定「应用正在运行」而静默失败。现改为：先校验安装包完整（存在且非空），再由一个完全独立的系统进程等待本进程 PID 真正退出、延迟释放文件锁，最后才以 `/S` 启动安装器；安装包缺失/损坏会在下载框里明确提示，不再无声闪退
+- **部分情况下选择动态壁纸后不播放** —— 三处加固：① 起播前必须拿到有效窗口句柄，避免以 `--wid=0` 起一个看不见的 mpv；② 前台槽 8 秒未就绪自动重试（最多 3 次、间隔递增），无黑屏替换失败也纳入同一重试预算；③ 应用后 6 秒看门狗检查「仍是这张视频壁纸但引擎没在跑」，自动重新拉起，最多补两次
+- **软件偶发卡死、点击无响应** —— 主进程日志原来每条都做 `existsSync + statSync + appendFileSync` 三次同步磁盘 IO，视频引擎每秒多条日志在机械盘/杀软扫描下会把事件循环整段堵死。现改为内存缓冲 + 1 秒合并异步落盘（退出时同步补写）；壁纸网格改为文档片段一次插入，几百张卡片不再逐个触发重排
+- **部分情况下搜索栏无法输入** —— 点击搜索框后主动确认焦点；窗口重新获得焦点时若焦点掉到 `body`，自动接回上次编辑的输入框；`Esc` 可直接清空当前搜索
+
+**测试**
+
+- 新增 UI 专项 29 项（吸顶、筛选菜单、拼音排序、首字母筛选、搜索清除、轮换区搜索、调参不变透明、声音开关）全通过；声音参数拼装 5 项、旧配置迁移 6 项全通过
+- 既有回归全绿：设置页渲染 69、音律动效绘制 70、流动像素级 20、组件宿主 15、天气地名 84、信息看板 94、城市输入 17、转盘去重自愈 21；真机冒烟 49 项通过（3 项为本机光标 DPI 环境噪音）、0 控制台错误
 
 ## v1.21.2 批量导入、静态壁纸播放修复与性能优化
 

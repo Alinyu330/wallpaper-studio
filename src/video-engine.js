@@ -133,12 +133,21 @@ class VideoEngine {
 
     // 前台槽起播
     this.front = this._makeSlot('front', { paused: params.paused });
-    this._waitForReady(this.front, gen, 8000).then((ok) => {
+    const frontSlot = this.front;
+    this._waitForReady(frontSlot, gen, 8000).then((ok) => {
       if (gen !== this.gen) return;
-      if (!ok) console.error('[engine] 前台槽启动超时');
+      if (!ok) {
+        console.error('[engine] 前台槽启动超时');
+        // ★ v1.22.0：起播失败不再「黑屏等人发现」。杀软扫描/解码器瞬时故障/
+        //   文件被占用都会让 mpv 一次起不来，这里自动重试（最多 3 次，间隔递增），
+        //   用户感知就是「稍等一下自己好了」，而不是「选了动态壁纸没反应」。
+        this._retryFrontStart('前台槽启动超时');
+        return;
+      }
+      this._startRetries = 0; // 成功即清零
       this._applyFrontAlphaWhenFound(255);
-      this.front.setPaused(this.expectPause);
-      this.front.query('duration', 3000).then((d) => {
+      frontSlot.setPaused(this.expectPause);
+      frontSlot.query('duration', 3000).then((d) => {
         if (gen !== this.gen || typeof d !== 'number') return;
         this.duration = d;
         console.log(`[engine] 前台槽就绪，视频时长 ${d.toFixed(1)}s`);
@@ -147,6 +156,27 @@ class VideoEngine {
         }
       });
     });
+  }
+
+  /** 前台起播失败的重试（独立于健康检查：此时 front 可能根本没跑起来） */
+  _retryFrontStart(reason) {
+    if (this.stopping || !this.file) return;
+    const n = (this._startRetries = (this._startRetries || 0) + 1);
+    const max = 3;
+    if (n > max) {
+      console.error(`[engine] ${reason}：已重试 ${max} 次仍失败，等待下一次切换/重启`);
+      return;
+    }
+    const file = this.file;
+    const wid = this.wid;
+    const params = this.userParams || this.params;
+    const delay = 800 + n * 900;
+    console.warn(`[engine] ${reason}：第 ${n}/${max} 次自动重试（${delay}ms 后）`);
+    setTimeout(() => {
+      if (this.stopping || this.file !== file) return;
+      if (this.front && this.front.isRunning && this.front.ipcReady) return;
+      this.start(file, wid, params);
+    }, delay);
   }
 
   /** 停止全部（应用壁纸切换/停用/退出时调用） */
@@ -489,6 +519,7 @@ class VideoEngine {
       forceMute: false,
       volume: this.params ? this.params.volume : undefined,
       mute: this.params ? this.params.mute : undefined,
+      sound: this.params ? this.params.sound : undefined,
     });
   }
 
@@ -979,7 +1010,7 @@ class VideoEngine {
       if (old) old.stop();
       rep.stop();
       this.front = null;
-      if (this.file && !this.stopping) this.start(this.file, this.wid, this.userParams || this.params);
+      this._retryFrontStart('替换进程启动超时');
       return;
     }
     // 新窗口上台并恢复不透明（隔离执行），旧窗口压暗后杀掉（无黑屏）
@@ -991,7 +1022,7 @@ class VideoEngine {
       rep.stop();
       if (old) old.stop();
       this.front = null;
-      if (this.file && !this.stopping) this.start(this.file, this.wid, this.userParams || this.params);
+      this._retryFrontStart('替换窗口抬升失败');
       return;
     }
     const oldHwnd = old ? this._slotHwnd(old) : 0;

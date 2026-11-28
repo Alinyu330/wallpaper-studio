@@ -73,7 +73,8 @@
     <!-- 内容区 -->
     <main id="content" data-page-node-id="7fYsm3DMnUInETHqeO6kcs">
       <!-- 壁纸库 -->
-      <section id="page-library" class="page active" data-page-node-id="FlZm65FIgGE5RrtNgDUDSJ">
+      <section id="page-library" class="page active has-sticky" data-page-node-id="FlZm65FIgGE5RrtNgDUDSJ">
+        <div class="page-sticky" id="lib-sticky" data-page-node-id="libSticky">
         <div class="page-head" data-page-node-id="VfxHS6eEHupG4V1p4RUuXh">
           <h2 data-page-node-id="h5vLlGyarAqT4PZfCAeZo7">壁纸库</h2>
           <div class="head-actions" data-page-node-id="k6AmqEEkWVU6Qb9WF2JB4M">
@@ -107,10 +108,28 @@
           <button class="chip" data-filter="exe" data-page-node-id="QBjhElaGFzCtF32st40sxv">程序</button>
           <button class="chip" data-filter="web" data-page-node-id="TOPwz5y3ExZVQBG9yY6KW9">网页</button>
           <button class="chip" data-filter="favorite" data-page-node-id="vVmebJL228LD7TIsiC8A9e">收藏</button>
+          <div class="filter-wrap" data-page-node-id="libFilterWrap">
+            <button class="filter-btn" id="lib-filter-btn" title="按添加时间 / 首字母 / 拼音筛选排序" data-page-node-id="libFilterBtn">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" data-page-node-id="libFilterIcon"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+              <span id="lib-filter-label" data-page-node-id="libFilterLabel">筛选</span>
+            </button>
+            <div class="filter-menu" id="lib-filter-menu" data-page-node-id="libFilterMenu">
+              <div class="filter-group-title">排序方式</div>
+              <button class="filter-item" data-sort="added-desc">添加时间（最新在前）<span class="fi-check">✓</span></button>
+              <button class="filter-item" data-sort="added-asc">添加时间（最早在前）<span class="fi-check">✓</span></button>
+              <button class="filter-item" data-sort="name-asc">名称拼音 A → Z<span class="fi-check">✓</span></button>
+              <button class="filter-item" data-sort="name-desc">名称拼音 Z → A<span class="fi-check">✓</span></button>
+              <button class="filter-item" data-sort="type">按类型分组<span class="fi-check">✓</span></button>
+              <div class="filter-group-title">首字母</div>
+              <div class="filter-letters" id="lib-filter-letters" data-page-node-id="libFilterLetters"></div>
+            </div>
+          </div>
           <div class="search-box" data-page-node-id="U64NCyhzAxJFOxFzy4mU9N">
             <svg viewBox="0 0 24 24" data-page-node-id="yLEQRX2DaFiVLJH8ShCXKz"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6" data-page-node-id="DJ9RfVfSE2B3X7I8bGQjvm"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" data-page-node-id="jP49PnMzFLNNziIxSeOtwl"/></svg>
-            <input type="text" id="search-input" placeholder="搜索壁纸…" spellcheck="false" data-page-node-id="uBByXFs9xmK5ioAv9VzWri">
+            <input type="text" id="search-input" placeholder="搜索壁纸…" spellcheck="false" autocomplete="off" data-page-node-id="uBByXFs9xmK5ioAv9VzWri">
+            <button class="search-clear" id="search-clear" title="清空搜索" aria-label="清空搜索" data-page-node-id="libSearchClear">✕</button>
           </div>
+        </div>
         </div>
 
         <div id="drop-hint" class="drop-hint hidden" data-page-node-id="kgcbj35QoFsvQlF0JdVHjW">
@@ -129,13 +148,34 @@
       </section>
 
       <!-- 定时轮换 -->
-      <section id="page-rotation" class="page" data-page-node-id="kvirEJRcgotDWpBQVi1eon">
-        <div class="page-head" data-page-node-id="rXW1zgka5Cx0g4SIS9l7vN"><h2 data-page-node-id="XDFdLOqSjKPsvRbwQUoEIE">定时轮换</h2></div>
-        <div class="settings-card" data-page-node-id="U69ig903rGdUCjTDPJzbfC">
-          <div class="card-title" data-page-node-id="XeYg2DRHUDDIhLZD0yisJY">轮换队列 <span class="title-hint" id="rot-queue-count" data-page-node-id="tqTwWEfmFh4VqY3VJ4DfO1"></span></div>
-          <div class="row-sub" style="margin-bottom:12px" data-page-node-id="Hq0nNb4Q4cMmBcYCEAOFh0">当前参与轮换的壁纸实时预览（视频壁纸直接播放）· 点击任意一张立即切换 · 自定义范围可点 ✕ 移出</div>
-          <div id="rot-queue" class="rot-queue" data-page-node-id="cxatEHLg5eBsR9CP1oA7o1"></div>
-          <p class="hint" id="rot-queue-empty" style="display:none" data-page-node-id="GYyoruy8oP5BePZ8W1hxCJ">轮换队列为空：请在下方启用轮换并选择范围（至少两张壁纸）。</p>
+      <section id="page-rotation" class="page has-sticky" data-page-node-id="kvirEJRcgotDWpBQVi1eon">
+        <div class="page-sticky" id="rot-sticky" data-page-node-id="rotSticky">
+          <div class="page-head" data-page-node-id="rXW1zgka5Cx0g4SIS9l7vN">
+            <h2 data-page-node-id="XDFdLOqSjKPsvRbwQUoEIE">定时轮换</h2>
+          </div>
+          <div class="filter-bar" data-page-node-id="rotFilterBar">
+            <div class="filter-wrap" data-page-node-id="rotFilterWrap">
+              <button class="filter-btn" id="rot-filter-btn" title="按添加时间 / 首字母 / 拼音筛选排序" data-page-node-id="rotFilterBtn">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" data-page-node-id="rotFilterIcon"><path d="M4 6h16M7 12h10M10 18h4"/></svg>
+                <span id="rot-filter-label" data-page-node-id="rotFilterLabel">筛选</span>
+              </button>
+              <div class="filter-menu" id="rot-filter-menu" data-page-node-id="rotFilterMenu">
+                <div class="filter-group-title">排序方式</div>
+                <button class="filter-item" data-sort="added-desc">添加时间（最新在前）<span class="fi-check">✓</span></button>
+                <button class="filter-item" data-sort="added-asc">添加时间（最早在前）<span class="fi-check">✓</span></button>
+                <button class="filter-item" data-sort="name-asc">名称拼音 A → Z<span class="fi-check">✓</span></button>
+                <button class="filter-item" data-sort="name-desc">名称拼音 Z → A<span class="fi-check">✓</span></button>
+                <button class="filter-item" data-sort="type">按类型分组<span class="fi-check">✓</span></button>
+                <div class="filter-group-title">首字母</div>
+                <div class="filter-letters" id="rot-filter-letters" data-page-node-id="rotFilterLetters"></div>
+              </div>
+            </div>
+            <div class="search-box" data-page-node-id="rotSearchBox">
+              <svg viewBox="0 0 24 24" data-page-node-id="rotSearchIcon"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
+              <input type="text" id="rot-search-input" placeholder="搜索轮换壁纸…" spellcheck="false" autocomplete="off" data-page-node-id="rotSearchInput">
+              <button class="search-clear" id="rot-search-clear" title="清空搜索" aria-label="清空搜索" data-page-node-id="rotSearchClear">✕</button>
+            </div>
+          </div>
         </div>
         <div class="settings-card" data-page-node-id="gb1V3DvrS8mE3CQQ9dV2fM">
           <label class="switch-row" data-page-node-id="8TWty1UVE9F2QpuNMbofD6">
@@ -173,6 +213,12 @@
               <button data-scope="custom" data-page-node-id="QTbIq55cRgqSfmiQqnfE6G">自定义</button>
             </div>
           </div>
+        </div>
+        <div class="settings-card" data-page-node-id="U69ig903rGdUCjTDPJzbfC">
+          <div class="card-title" data-page-node-id="XeYg2DRHUDDIhLZD0yisJY">轮换队列 <span class="title-hint" id="rot-queue-count" data-page-node-id="tqTwWEfmFh4VqY3VJ4DfO1"></span></div>
+          <div class="row-sub" style="margin-bottom:12px" data-page-node-id="Hq0nNb4Q4cMmBcYCEAOFh0">当前参与轮换的壁纸实时预览（视频壁纸直接播放）· 点击任意一张立即切换 · 自定义范围可点 ✕ 移出</div>
+          <div id="rot-queue" class="rot-queue" data-page-node-id="cxatEHLg5eBsR9CP1oA7o1"></div>
+          <p class="hint" id="rot-queue-empty" style="display:none" data-page-node-id="GYyoruy8oP5BePZ8W1hxCJ">轮换队列为空：请在上方启用轮换并选择范围（至少两张壁纸）。</p>
         </div>
         <div class="settings-card" id="rot-custom-card" style="display:none" data-page-node-id="KdLCmXJz3OfnNQB4CUEXxn">
           <div class="card-title" data-page-node-id="Lje9tLpOePlVAGJT3r3JJq">自定义轮换列表 <span class="title-hint" id="rot-custom-count" data-page-node-id="Y4XiquuT5YEGIQmgBgcg42"></span></div>
@@ -308,7 +354,7 @@
           </div>
           <div class="lc-list" id="bd-todo-list" style="max-height:180px" data-page-node-id="TnrE2TsMa3rEtao3kHMo9W"></div>
         </div>
-        <p class="hint" data-page-node-id="FQlWyeJgPjf4WTWGRo8yOI">组件显示在壁纸之上、桌面图标之下，视频壁纸同样可见。时钟点击可切换 12/24 小时制；音量组件在桌面直接拖动即调节系统主音量（等同任务栏音量），点击图标切换系统静音，壁纸自身音量仍在「播放参数」中设置。位置选择九宫格对应屏幕九个区域；需要微调摆放时，点组件卡片上的「调整位置」按钮，然后在桌面上按住组件直接拖动，松开即保存。</p>
+        <p class="hint" data-page-node-id="FQlWyeJgPjf4WTWGRo8yOI">组件显示在壁纸之上、桌面图标之下，视频壁纸同样可见。时钟点击可切换 12/24 小时制；音量组件在桌面直接拖动即调节系统主音量（等同任务栏音量），点击图标切换系统静音，壁纸自带声音可在右侧「壁纸调节 → 播放壁纸声音」中开关并调节音量。位置选择九宫格对应屏幕九个区域；需要微调摆放时，点组件卡片上的「调整位置」按钮，然后在桌面上按住组件直接拖动，松开即保存。</p>
       </section>
 
       <!-- 音律动效 -->
@@ -903,7 +949,7 @@
           <div class="switch-row" data-page-node-id="lTlJ0SLiBIKl1wRdnG5ByC">
             <div data-page-node-id="AdNVHec1jGCKf17AkIxqoy">
               <div class="row-title" data-page-node-id="qHwJaiIEzZAkSyDk9acL7G">关于</div>
-              <div class="row-sub" id="about-version" data-page-node-id="H2XSgCQCOd87UQWQVzVCad">壁纸工坊 v1.21.2 — 批量导入文件夹一次入库 + 静态壁纸特殊字符路径播放修复 · 性能优化 · 静态 / 动态 / 网页 / EXE 壁纸 · 平滑轮换过渡 · 音律动效（颜色流动 / 鼠标划过交互 / 8 样式 8 方向多色渐变）· 桌面组件（信息看板天气支持县 / 区 / 旗 / 镇搜索）· 快捷方式收纳转盘 · 桌面与锁屏</div>
+              <div class="row-sub" id="about-version" data-page-node-id="H2XSgCQCOd87UQWQVzVCad">壁纸工坊 v1.22.0 — 播放壁纸自带声音（开关 + 音量可调）· 壁纸库/轮换区筛选排序（时间 / 拼音 / 首字母）· 搜索一键清空 · 工具栏吸顶 · 静态 / 动态 / 网页 / EXE 壁纸 · 平滑轮换过渡 · 音律动效（颜色流动 / 鼠标划过交互 / 8 样式 8 方向多色渐变）· 桌面组件（信息看板天气支持县 / 区 / 旗 / 镇搜索）· 快捷方式收纳转盘 · 桌面与锁屏</div>
             </div>
           </div>
           <div class="switch-row" data-page-node-id="EAXAMNvvxRIAE2Zf7FsS5F">
@@ -975,7 +1021,14 @@
             <input type="range" id="v-speed" min="0.25" max="4" step="0.05" value="1" data-page-node-id="cH3kdBPAco4Ydwz9dTHt6N">
             <div class="preset-row" id="v-speed-presets" data-page-node-id="VgLRrSS5TWG6Wx6BJfEiZy"></div>
           </div>
-          <div class="slider-row" data-param="volume" data-page-node-id="E9IT3HKiZMLhUKo8ZdS68P">
+          <label class="switch-row pp-sound-row" data-page-node-id="ppSoundRow">
+            <div data-page-node-id="ppSoundText">
+              <div class="row-title" data-page-node-id="ppSoundTitle">播放壁纸声音</div>
+              <div class="row-sub" data-page-node-id="ppSoundSub">使用视频自带音轨，音量可单独调节</div>
+            </div>
+            <span class="switch" data-page-node-id="ppSoundSwitch"><input type="checkbox" id="v-sound" data-page-node-id="ppSoundInput"><i data-page-node-id="ppSoundKnob"></i></span>
+          </label>
+          <div class="slider-row" id="pp-volume-row" data-param="volume" data-page-node-id="E9IT3HKiZMLhUKo8ZdS68P">
             <label data-page-node-id="CATr63N8AVfo6ZT7u99sEM">音量
               <span class="param-num-wrap" data-page-node-id="67hMPkZhIiF72QudfTMsqa"><input type="number" class="param-num" id="v-volume-num" min="0" max="100" step="1" value="70" data-page-node-id="2zB6KW7OuGdmEDWCzNR1sO"><i data-page-node-id="ODUH2zGc7SoLjtkuJr5b3x">%</i></span>
             </label>

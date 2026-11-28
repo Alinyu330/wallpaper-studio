@@ -149,6 +149,20 @@ class Store {
       if (raw) console.warn('[store] 主配置损坏，已从备份恢复（下次保存将重建主配置）');
     }
     if (raw) {
+      // v1.22.0 壁纸声音迁移：旧版每张壁纸的 params.volume 默认为 0（等于全程静音），
+      // 新增「播放壁纸自带声音」后若原样保留，用户打开开关也听不到声音。
+      // 这里把「从未配置过声音」的旧记录（volume===0 且没有 sound 字段）提升为
+      // 默认音量 60；用户主动设过 0 音量或静音的记录不动。
+      const migrateAudio = (params) => {
+        if (!params || typeof params !== 'object') return params;
+        if (params.sound === undefined && Number(params.volume) === 0 && !params.mute) {
+          return { ...params, sound: true, volume: 60 };
+        }
+        return params;
+      };
+      const rawWps = Array.isArray(raw.wallpapers) ? raw.wallpapers : [];
+      for (const wp of rawWps) wp.params = migrateAudio(wp.params);
+      if (raw.current && raw.current.params) raw.current.params = migrateAudio(raw.current.params);
       // 合并默认值，防止旧配置缺字段
       return {
         ...DEFAULT_CONFIG,

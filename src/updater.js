@@ -912,10 +912,69 @@ function cancelDownload() {
   return true;
 }
 
-/** 运行 NSIS 安装包（/S 静默模式），拉起后立即返回 */
+/**
+ * 运行 NSIS 安装包（/S 静默模式）。
+ *
+ * ★ v1.22.0 修复「下载完成后闪退、却什么都没装上」：
+ *   NSIS 安装器启动时会检测旧实例是否仍在运行，若旧进程还没完全退出，
+ *   静默模式（/S）不会弹窗询问，而是直接放弃本次安装。旧实现 spawn 安装器后
+ *   300ms 就 app.quit()，Electron 的退出是异步的（要销毁多个窗口/子进程），
+ *   安装器常常在旧进程仍存活时启动 → 静默失败；用户看到的正是「客户端一黑、
+ *   进程没了，版本号却一点没变」。
+ *
+ *   现在改为「独立中转进程 + 等待 PID 退出」：
+ *   1) 校验安装包存在且非空（避免下载残片被当成安装包执行）；
+ *   2) 用系统 PowerShell 起一个完全脱离本进程的等待器，它轮询本进程 PID，
+ *      确认已退出后再等 800ms 让文件锁释放，最后以 /S 启动安装器；
+ *   3) 本进程随后立刻退出，安装器在干净状态下接管覆盖安装。
+ *   中转进程 spawn 失败时抛错，由上层把错误显示在下载框里（不再是无声闪退）。
+ */
 function runInstaller(installerPath) {
-  const child = spawn(installerPath, ['/S'], { detached: true, stdio: 'ignore', windowsHide: true });
+  if (!installerPath) throw new Error('安装包路径为空');
+  if (!fs.existsSync(installerPath)) throw new Error('安装包不存在，可能已被清理，请重新下载');
+  const size = fs.statSync(installerPath).size;
+  if (!size || size < 1024 * 1024) throw new Error('安装包不完整，请重新下载');
+
+  const pid = process.pid;
+  // PowerShell 单引号字符串：内部单引号需双写转义
+  const quote = (s) => `'${String(s).replace(/'/g, "''")}'`;
+  const script = [
+    `$targetPid=${pid}`,
+    `$installer=${quote(installerPath)}`,
+    // 最多等 120 秒（主进程有 3 秒强制退出兜底，正常远小于此）
+    `$n=0`,
+    `while ($n -lt 480 -and (Get-Process -Id $targetPid -ErrorAction SilentlyContinue)) { Start-Sleep -Milliseconds 250; $n++ }`,
+    `Start-Sleep -Milliseconds 800`,
+    `Start-Process -FilePath $installer -ArgumentList '/S' -WindowStyle Hidden`,
+  ].join('; ');
+
+  const sysRoot = process.env.SystemRoot || 'C:\\Windows';
+  const psExe = path.join(sysRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  if (!fs.existsSync(psExe)) {
+    // 极端环境（PowerShell 被精简/被策略禁用）：退回 cmd 延迟启动。
+    // ping 4 次 ≈ 3 秒，足够本进程完成退出与文件锁释放。
+    const cmd = process.env.ComSpec || 'cmd.exe';
+    const line = `ping -n 4 127.0.0.1 >nul & start "" "${installerPath}" /S`;
+    const c = spawn(cmd, ['/c', line], { detached: true, stdio: 'ignore', windowsHide: true });
+    c.unref();
+    console.log(`[updater] 已安排安装器（cmd 延迟）启动: ${installerPath}`);
+    return true;
+  }
+  const useExe = psExe;
+
+  const child = spawn(useExe, ['-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script], {
+    detached: true,
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  let spawnError = null;
+  child.on('error', (e) => {
+    spawnError = e;
+    console.error('[updater] 安装中转进程启动失败:', e && e.message);
+  });
   child.unref();
+  if (spawnError) throw new Error(`无法启动安装程序：${spawnError.message}`);
+  console.log(`[updater] 已安排安装器在进程退出后启动: ${installerPath}`);
   return true;
 }
 

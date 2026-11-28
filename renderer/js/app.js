@@ -9,6 +9,13 @@ const state = {
   settings: null,
   filter: 'all',
   search: '',
+  // 壁纸库筛选/排序（v1.22.0）：添加时间、名称拼音、类型分组 + 首字母
+  sort: 'added-desc',
+  initial: '',
+  // 定时轮换区的独立筛选状态（与壁纸库互不影响）
+  rotSearch: '',
+  rotSort: 'added-desc',
+  rotInitial: '',
   display: null,       // 主显示器信息（预览比例用）
   pausedAll: false,    // 全局暂停（视频冻结 + 轮换停止）
   update: null,        // {hasUpdate, current, latest, releaseUrl, notes?, installerUrl?, error?}
@@ -32,9 +39,110 @@ function toFileUrl(p) {
 const TYPE_LABEL = { image: '图片', video: '视频', exe: '程序', web: '网页' };
 const DEFAULT_PARAMS = {
   speed: 1, brightness: 0, contrast: 0, saturation: 0,
-  volume: 70, mute: false, paused: false, loop: true,
+  sound: true, volume: 60, mute: false, paused: false, loop: true,
   fit: 'cover', quality: 'high', resolution: 'source',
 };
+
+// ---------- 拼音首字母 / 排序 / 筛选（壁纸库与定时轮换共用） ----------
+// 中文按拼音排序直接用 Intl.Collator('zh-Hans-CN')（Chromium 内置拼音排序，
+// 无需引入几万字的拼音表）。首字母则用「拼音锚点 + 二分查找」推导：
+// 锚点字选每个声母段的起始常用字，Collator 比较结果与字典序一致。
+const zhCollator = new Intl.Collator('zh-Hans-CN', { numeric: true, sensitivity: 'base' });
+const PINYIN_PIVOTS = [
+  ['A', '阿'], ['B', '八'], ['C', '擦'], ['D', '搭'], ['E', '蛾'],
+  ['F', '发'], ['G', '噶'], ['H', '哈'], ['J', '击'], ['K', '喀'],
+  ['L', '垃'], ['M', '妈'], ['N', '拿'], ['O', '哦'], ['P', '啪'],
+  ['Q', '期'], ['R', '然'], ['S', '撒'], ['T', '塌'], ['W', '挖'],
+  ['X', '昔'], ['Y', '压'], ['Z', '匝'],
+];
+
+/** 取名称首个有意义的字符，返回拼音首字母（A~Z，数字/符号归 #） */
+function pinyinInitialOf(name) {
+  const chars = Array.from(String(name || '').trim());
+  const ch = chars.find((c) => !/[\s._\-—·]/.test(c)) || '';
+  if (!ch) return '#';
+  if (/[A-Za-z]/.test(ch)) return ch.toUpperCase();
+  if (!/[\u3400-\u9fff\uf900-\ufaff]/.test(ch)) return '#';
+  // 二分：找最后一个「锚点 <= 当前字」的声母
+  let lo = 0;
+  let hi = PINYIN_PIVOTS.length - 1;
+  let ans = 'Z';
+  while (lo <= hi) {
+    const mid = (lo + hi) >> 1;
+    if (zhCollator.compare(ch, PINYIN_PIVOTS[mid][1]) >= 0) {
+      ans = PINYIN_PIVOTS[mid][0];
+      lo = mid + 1;
+    } else {
+      hi = mid - 1;
+    }
+  }
+  return ans;
+}
+
+const TYPE_ORDER = { video: 0, image: 1, web: 2, exe: 3 };
+
+/** 按当前排序方式排序（返回新数组，不改动原列表） */
+function sortWallpapers(list, sort) {
+  const out = list.slice();
+  const byName = (a, b) => zhCollator.compare(a.name || '', b.name || '');
+  switch (sort) {
+    case 'added-asc':
+      out.sort((a, b) => (a.addedAt || 0) - (b.addedAt || 0) || byName(a, b));
+      break;
+    case 'name-asc':
+      out.sort(byName);
+      break;
+    case 'name-desc':
+      out.sort((a, b) => byName(b, a));
+      break;
+    case 'type':
+      out.sort((a, b) => (TYPE_ORDER[a.type] ?? 9) - (TYPE_ORDER[b.type] ?? 9) || byName(a, b));
+      break;
+    case 'added-desc':
+    default:
+      out.sort((a, b) => (b.addedAt || 0) - (a.addedAt || 0) || byName(a, b));
+      break;
+  }
+  return out;
+}
+
+/** 搜索（名称 + 首字母）+ 首字母过滤 */
+function filterWallpapers(list, { search = '', initial = '' } = {}) {
+  let out = list;
+  if (initial) out = out.filter((w) => pinyinInitialOf(w.name) === initial);
+  const q = String(search || '').trim().toLowerCase();
+  if (q) {
+    out = out.filter((w) => {
+      const name = String(w.name || '').toLowerCase();
+      return name.includes(q) || pinyinInitialOf(w.name).toLowerCase() === q;
+    });
+  }
+  return out;
+}
+
+const SORT_LABEL = {
+  'added-desc': '最新在前',
+  'added-asc': '最早在前',
+  'name-asc': '拼音 A→Z',
+  'name-desc': '拼音 Z→A',
+  type: '按类型',
+};
+
+/** 绘制 A~Z + # 首字母按钮（只对有壁纸的字母可用，其余置灰） */
+function renderLetterRow(rowEl, list, active, onPick) {
+  if (!rowEl) return;
+  const available = new Set(list.map((w) => pinyinInitialOf(w.name)));
+  const letters = ['', ...'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split(''), '#'];
+  rowEl.innerHTML = '';
+  for (const L of letters) {
+    const b = document.createElement('button');
+    b.className = 'filter-letter' + (active === L ? ' active' : '') + (L && !available.has(L) ? ' dim' : '');
+    b.textContent = L || '全部';
+    if (!L) b.style.width = '38px';
+    b.addEventListener('click', () => onPick(L));
+    rowEl.appendChild(b);
+  }
+}
 
 // ---------- 类型图标（SVG） ----------
 const ICONS = {
@@ -69,6 +177,8 @@ async function init() {
   bindToolbar();
   bindFilter();
   bindSearch();
+  bindFilterTools('lib');
+  bindFilterTools('rot');
   bindDragDrop();
   bindParamsPanel();
   bindModal();
@@ -258,11 +368,140 @@ function bindFilter() {
 
 function bindSearch() {
   let debounce = null;
-  $('#search-input').addEventListener('input', (e) => {
+  const input = $('#search-input');
+  const clear = $('#search-clear');
+  const syncClear = () => clear.classList.toggle('show', !!input.value);
+  input.addEventListener('input', (e) => {
+    syncClear();
     clearTimeout(debounce);
-    const v = e.target.value.trim().toLowerCase();
+    const v = e.target.value.trim();
     debounce = setTimeout(() => { state.search = v; renderGrid(); }, 120);
   });
+  // 一键清空：清空后立即刷新列表并把焦点还给输入框，方便接着输入
+  clear.addEventListener('click', () => {
+    input.value = '';
+    state.search = '';
+    syncClear();
+    renderGrid();
+    input.focus();
+  });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && input.value) {
+      e.stopPropagation();
+      clear.click();
+    }
+  });
+  // 兜底：部分环境下键盘焦点会被桌面覆盖层临时抢占（视频壁纸循环交界等时机），
+  // 表现为「输入框看着是选中的，打字却全丢」。点进来后再确认一次焦点；
+  // 窗口整体重新获得焦点时，若焦点落到了 body 上，把上次编辑的输入框接回来。
+  input.addEventListener('click', () => {
+    if (document.activeElement !== input) setTimeout(() => { try { input.focus(); } catch (_) {} }, 0);
+  });
+  let lastInput = null;
+  document.addEventListener('focusin', (e) => {
+    if (e.target && e.target.matches && e.target.matches('input, textarea')) lastInput = e.target;
+  });
+  window.addEventListener('focus', () => {
+    if (!lastInput || !document.contains(lastInput)) return;
+    if (document.activeElement && document.activeElement !== document.body) return;
+    setTimeout(() => { try { lastInput.focus(); } catch (_) {} }, 0);
+  });
+  syncClear();
+}
+
+/** 筛选按钮文案与菜单选中态 */
+function updateFilterLabel(which) {
+  const isRot = which === 'rot';
+  const sort = isRot ? state.rotSort : state.sort;
+  const initial = isRot ? state.rotInitial : state.initial;
+  const btn = $(isRot ? '#rot-filter-btn' : '#lib-filter-btn');
+  const label = $(isRot ? '#rot-filter-label' : '#lib-filter-label');
+  const menu = $(isRot ? '#rot-filter-menu' : '#lib-filter-menu');
+  if (!btn || !label) return;
+  const parts = [];
+  if (sort !== 'added-desc') parts.push(SORT_LABEL[sort] || '');
+  if (initial) parts.push(`首字母 ${initial}`);
+  label.textContent = parts.length ? `筛选 · ${parts.join(' / ')}` : '筛选';
+  btn.classList.toggle('active', parts.length > 0);
+  if (menu) {
+    menu.querySelectorAll('.filter-item').forEach((b) => b.classList.toggle('active', b.dataset.sort === sort));
+  }
+}
+
+/** 壁纸库 / 定时轮换共用：筛选菜单 + 搜索框（含清空） */
+function bindFilterTools(which) {
+  const isRot = which === 'rot';
+  const p = isRot ? 'rot' : 'lib';
+  const btn = $(`#${p}-filter-btn`);
+  const menu = $(`#${p}-filter-menu`);
+  if (!btn || !menu) return;
+  const rerender = () => {
+    if (isRot) {
+      renderRotationPickGrid();
+      renderRotationQueue(true);
+    } else {
+      renderGrid();
+    }
+    updateFilterLabel(which);
+  };
+
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const open = menu.classList.contains('open');
+    document.querySelectorAll('.filter-menu.open').forEach((m) => m.classList.remove('open'));
+    menu.classList.toggle('open', !open);
+  });
+  menu.addEventListener('click', (e) => e.stopPropagation());
+  document.addEventListener('click', () => menu.classList.remove('open'));
+
+  menu.querySelectorAll('.filter-item').forEach((b) => {
+    b.addEventListener('click', () => {
+      const sort = b.dataset.sort;
+      if (isRot) state.rotSort = sort; else state.sort = sort;
+      menu.classList.remove('open');
+      rerender();
+    });
+  });
+
+  // 首字母行在这里初始化一次（之后随列表刷新）
+  renderLetterRow($(`#${p}-filter-letters`), isRot ? state.wallpapers : state.wallpapers, isRot ? state.rotInitial : state.initial, (L) => {
+    if (isRot) state.rotInitial = L; else state.initial = L;
+    rerender();
+  });
+
+  // 旋转区搜索
+  if (isRot) {
+    let debounce = null;
+    const input = $('#rot-search-input');
+    const clear = $('#rot-search-clear');
+    const syncClear = () => clear.classList.toggle('show', !!input.value);
+    input.addEventListener('input', () => {
+      syncClear();
+      clearTimeout(debounce);
+      const v = input.value.trim();
+      debounce = setTimeout(() => {
+        state.rotSearch = v;
+        renderRotationPickGrid();
+        renderRotationQueue(true);
+      }, 120);
+    });
+    clear.addEventListener('click', () => {
+      input.value = '';
+      state.rotSearch = '';
+      syncClear();
+      renderRotationPickGrid();
+      renderRotationQueue(true);
+      input.focus();
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && input.value) { e.stopPropagation(); clear.click(); }
+    });
+    input.addEventListener('click', () => {
+      if (document.activeElement !== input) setTimeout(() => { try { input.focus(); } catch (_) {} }, 0);
+    });
+    syncClear();
+  }
+  updateFilterLabel(which);
 }
 
 // ---------- 拖拽导入 ----------
@@ -294,10 +533,20 @@ function bindDragDrop() {
 function renderGrid() {
   const grid = $('#grid');
   const empty = $('#empty-state');
-  let list = state.wallpapers;
-  if (state.search) list = list.filter(w => w.name.toLowerCase().includes(state.search));
-  if (state.filter === 'favorite') list = list.filter(w => w.favorite);
-  else if (state.filter !== 'all') list = list.filter(w => w.type === state.filter);
+  let base = state.wallpapers;
+  if (state.filter === 'favorite') base = base.filter(w => w.favorite);
+  else if (state.filter !== 'all') base = base.filter(w => w.type === state.filter);
+  // 搜索（名称/首字母）先筛，再按首字母过滤，最后排序（v1.22.0）
+  base = filterWallpapers(base, { search: state.search });
+  // 首字母按钮的可用状态基于「未按首字母过滤」的列表，否则选了 A 之后其它字母全变灰
+  renderLetterRow($('#lib-filter-letters'), base, state.initial, (L) => {
+    state.initial = L;
+    renderGrid();
+    updateFilterLabel('lib');
+  });
+  let list = state.initial ? base.filter((w) => pinyinInitialOf(w.name) === state.initial) : base;
+  list = sortWallpapers(list, state.sort);
+  updateFilterLabel('lib');
 
   // 旧卡片即将整体销毁，先释放观察器对其中 video 元素的引用
   releaseLazyThumbs(grid);
@@ -316,9 +565,11 @@ function renderGrid() {
     return;
   }
 
-  for (const wp of list) {
-    grid.appendChild(createCard(wp));
-  }
+  // 一次文档片段插入：几百张卡片逐个 appendChild 会触发多次布局/重绘，
+  // 拖动滚动时表现为短暂「点不动」；片段只在最后合并成一次 DOM 变更。
+  const frag = document.createDocumentFragment();
+  for (const wp of list) frag.appendChild(createCard(wp));
+  grid.appendChild(frag);
 }
 
 // 视频缩略图懒加载：进入视口附近才解码首帧。
@@ -718,7 +969,12 @@ function renderParamsPanel() {
     highlightPresets(key, v);
   }
   $('#btn-pause').textContent = p.paused ? '恢复' : '暂停';
-  $('#btn-mute').textContent = p.mute ? '取消静音' : '静音';
+  // 壁纸声音：总开关 + 快捷静音。声音关闭时静音按钮改为「开启声音」，避免两个开关互相打脸
+  const soundOn = p.sound !== false;
+  const soundEl = $('#v-sound');
+  if (soundEl) soundEl.checked = soundOn;
+  $('#pp-volume-row').classList.toggle('off', !soundOn);
+  $('#btn-mute').textContent = !soundOn ? '开启声音' : (p.mute ? '取消静音' : '静音');
   $('#btn-loop').classList.toggle('active', p.loop !== false);
 
   $$('#seg-fit button').forEach(b => b.classList.toggle('active', b.dataset.fit === p.fit));
@@ -818,8 +1074,26 @@ function bindParamsPanel() {
     pushParams({ paused });
     $('#btn-pause').textContent = paused ? '恢复' : '暂停';
   });
+  // 壁纸声音总开关：关闭只静音、不丢音量；重新开启立即恢复
+  $('#v-sound').addEventListener('change', (e) => {
+    const on = e.target.checked;
+    pushParams({ sound: on, mute: false });
+    $('#pp-volume-row').classList.toggle('off', !on);
+    $('#btn-mute').textContent = on ? '静音' : '开启声音';
+    toast(on ? '已开启壁纸声音' : '已关闭壁纸声音');
+  });
   $('#btn-mute').addEventListener('click', () => {
-    const mute = !(state.selected?.params?.mute);
+    const p = state.selected?.params || {};
+    if (p.sound === false) {
+      // 声音总开关是关的：这一次点击先把声音打开，符合「按钮写着什么就做什么」
+      pushParams({ sound: true, mute: false });
+      const el = $('#v-sound');
+      if (el) el.checked = true;
+      $('#pp-volume-row').classList.remove('off');
+      $('#btn-mute').textContent = '静音';
+      return;
+    }
+    const mute = !p.mute;
     pushParams({ mute });
     $('#btn-mute').textContent = mute ? '取消静音' : '静音';
   });
@@ -917,7 +1191,14 @@ function renderRotationSettings() {
     row.appendChild(b);
   });
   renderRotationPickGrid();
-  renderRotationQueue();
+  renderRotationQueue(true);
+  renderLetterRow($('#rot-filter-letters'), state.wallpapers, state.rotInitial, (L) => {
+    state.rotInitial = L;
+    renderRotationPickGrid();
+    renderRotationQueue(true);
+    updateFilterLabel('rot');
+  });
+  updateFilterLabel('rot');
 }
 
 /** 自定义轮换列表：多选网格 */
@@ -930,9 +1211,22 @@ function renderRotationPickGrid() {
   if (rot.scope !== 'custom') return;
   const list = rot.list || [];
   $('#rot-custom-count').textContent = `已选 ${list.length} 张`;
+  // 搜索/排序/首字母只改变「挑选时的排列」，已勾选集合不受影响
+  const visible = sortWallpapers(
+    filterWallpapers(state.wallpapers, { search: state.rotSearch, initial: state.rotInitial }),
+    state.rotSort,
+  );
   releaseLazyThumbs(grid);
   grid.innerHTML = '';
-  for (const wp of state.wallpapers) {
+  if (!visible.length) {
+    const tip = document.createElement('p');
+    tip.className = 'hint';
+    tip.style.gridColumn = '1 / -1';
+    tip.textContent = '没有匹配的壁纸：换个关键词或清除筛选条件试试';
+    grid.appendChild(tip);
+    return;
+  }
+  for (const wp of visible) {
     const picked = list.includes(wp.id);
     const item = document.createElement('button');
     item.className = 'rot-pick' + (picked ? ' picked' : '');
@@ -1066,16 +1360,20 @@ function syncRotationQueueCurrent() {
  * 调节轮换范围（全部/收藏/自定义勾选）时立即增删，一目了然；
  * 点击任意一张立即平滑切换；自定义范围可点 ✕ 移出。
  */
-function renderRotationQueue() {
+function renderRotationQueue(force = false) {
   const queue = $('#rot-queue');
   const empty = $('#rot-queue-empty');
   const count = $('#rot-queue-count');
   if (!queue || !empty || !count) return;
-  const list = getRotationListClient();
-  count.textContent = list.length ? `共 ${list.length} 张` : '';
+  const all = getRotationListClient();
+  // 搜索/首字母只影响「显示」，不改变真正参与轮换的集合
+  const list = filterWallpapers(all, { search: state.rotSearch, initial: state.rotInitial });
+  count.textContent = all.length
+    ? (list.length === all.length ? `共 ${all.length} 张` : `显示 ${list.length} / ${all.length} 张`)
+    : '';
   const rot = state.settings.rotation || {};
-  const sig = `${rot.scope}:${list.map(w => w.id).join('|')}`;
-  if (sig === rotQueueSig && queue.childElementCount === list.length) {
+  const sig = `${rot.scope}:${state.rotSearch}:${state.rotInitial}:${list.map(w => w.id).join('|')}`;
+  if (!force && sig === rotQueueSig && queue.childElementCount === list.length) {
     syncRotationQueueCurrent();
     return;
   }
@@ -1140,7 +1438,7 @@ function renderRotationQueue() {
 // ---------- 桌面组件 ----------
 const WIDGET_META = {
   clock:  { name: '时钟', desc: '时间 + 日期，点击切换 12/24 小时制', interactive: true },
-  volume: { name: '音量', desc: '系统主音量，桌面直接拖动调节，点击图标静音（壁纸音量在播放参数中设置）', interactive: true },
+  volume: { name: '音量', desc: '系统主音量，桌面直接拖动调节，点击图标静音（壁纸自带声音在「壁纸调节」中开关）', interactive: true },
   netmon: { name: '系统状态监控', desc: '实时上/下行网速 + 迷你历史曲线 + CPU / GPU / 内存占用概览', interactive: false },
   board:  { name: '信息看板', desc: '日历（日程/纪念日）+ 天气（实时/预报）+ 待办（桌面可勾选），三块可各自开关', interactive: true },
 };
@@ -3596,7 +3894,11 @@ function bindPeek() {
     if (!t || !t.closest) return;
     if (t.id === 'set-peek') return;
     const hit = e.type === 'click' ? t.closest(PEEK_PICKER) : (t.matches && t.matches(PEEK_INPUT));
-    if (hit && t.closest(PEEK_SCOPE)) peekPulse();
+    if (!hit || !t.closest(PEEK_SCOPE)) return;
+    // 定时轮换是纯客户端设置（不影响桌面实时效果），调参时窗口保持原样，
+    // 否则调个切换间隔窗口就淡出，反而看不清自己点的哪一项。
+    if (t.closest('#page-rotation')) return;
+    peekPulse();
   };
   for (const type of ['input', 'change', 'click']) {
     document.addEventListener(type, onTune, true);

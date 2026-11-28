@@ -67,14 +67,42 @@ process.on('unhandledRejection', (reason) => {
 const ORIG_CONSOLE_LOG = console.log.bind(console);
 const ORIG_CONSOLE_WARN = console.warn.bind(console);
 const ORIG_CONSOLE_ERROR = console.error.bind(console);
+// ★ v1.22.0 卡死修复：旧实现每条日志都 existsSync + statSync + appendFileSync
+// 三次同步磁盘 IO。视频引擎健康检查/循环交界每秒会产生多条日志，磁盘稍慢
+// （机械盘、杀软实时扫描、索引服务）就把主进程事件循环整段堵住 —— 表现为
+// 「软件突然卡死、点什么都没反应，过几秒又自己好了」。改为内存缓冲 + 1 秒
+// 合并异步落盘：正常日志量下一次写盘就够，主线程不再被磁盘拖住。
+const ENGINE_LOG_MAX = 512 * 1024;
+let engineLogBuf = [];
+let engineLogTimer = null;
+let engineLogSize = -1;
+
+function flushEngineLog(sync = false) {
+  engineLogTimer = null;
+  if (!engineLogBuf.length) return;
+  const chunk = engineLogBuf.join('');
+  engineLogBuf = [];
+  const file = path.join(app.getPath('userData'), 'engine.log');
+  try {
+    if (engineLogSize < 0) {
+      engineLogSize = fs.existsSync(file) ? (fs.statSync(file).size || 0) : 0;
+    }
+    if (engineLogSize > ENGINE_LOG_MAX) {
+      if (sync) fs.truncateSync(file, 0); else fs.truncate(file, 0, () => {});
+      engineLogSize = 0;
+    }
+    engineLogSize += Buffer.byteLength(chunk, 'utf8');
+    if (sync) fs.appendFileSync(file, chunk, 'utf8');
+    else fs.appendFile(file, chunk, 'utf8', () => {});
+  } catch (_) {}
+}
+
 function appendEngineLog(kind, args) {
   try {
-    const line = `[${new Date().toISOString()}] [${kind}] ${util.format(...args)}\n`;
-    const file = path.join(app.getPath('userData'), 'engine.log');
-    try {
-      if (fs.existsSync(file) && fs.statSync(file).size > 512 * 1024) fs.truncateSync(file, 0);
-      fs.appendFileSync(file, line, 'utf8');
-    } catch (_) {}
+    engineLogBuf.push(`[${new Date().toISOString()}] [${kind}] ${util.format(...args)}\n`);
+    // 极端刷屏时丢弃最旧的，避免内存无界增长（落盘仍保留最近若干条）
+    if (engineLogBuf.length > 800) engineLogBuf.splice(0, engineLogBuf.length - 800);
+    if (!engineLogTimer) engineLogTimer = setTimeout(flushEngineLog, 1000);
   } catch (_) {}
 }
 console.log = (...args) => { ORIG_CONSOLE_LOG(...args); appendEngineLog('info', args); };
@@ -148,7 +176,8 @@ const DEFAULT_PARAMS = {
   brightness: 0,     // 亮度 -100~100
   contrast: 0,       // 对比度 -100~100
   saturation: 0,     // 饱和度 -100~100
-  volume: 0,         // 音量 0~100（视频，默认静音以免打扰）
+  sound: true,       // 播放壁纸自带声音（视频音轨）
+  volume: 60,        // 音量 0~100（sound=false 或 mute=true 时静音）
   mute: false,
   paused: false,
   loop: true,        // 循环播放
@@ -602,8 +631,34 @@ function applyWallpaper(wp, params, opts = {}) {
   applyWallpaperDirect(wp, params);
 }
 
+/**
+ * 视频壁纸启动看门狗（v1.22.0）：
+ * 引擎内部有起播重试，但「窗口句柄为 0 / 引擎被外部状态卡住」这类情况从引擎
+ * 内部看不到。这里在应用后 6 秒检查一次：当前仍是这张视频壁纸、引擎却没在跑，
+ * 就带完整参数重新拉起（最多补两次），把「选了动态壁纸但桌面不动」兜住。
+ */
+let videoApplyWatchdog = null;
+function scheduleVideoWatchdog(wp, attempt) {
+  clearTimeout(videoApplyWatchdog);
+  videoApplyWatchdog = setTimeout(() => {
+    if (isQuitting) return;
+    if (!currentWallpaper || currentWallpaper.id !== wp.id) return;
+    if (currentWallpaper.type !== 'video') return;
+    if (videoEngine.isRunning) return;
+    if (!wallpaperHwnd) return;
+    console.warn(`[engine] 视频壁纸看门狗：引擎未运行，重新拉起（第 ${attempt} 次）`);
+    try {
+      videoEngine.start(wp.path, wallpaperHwnd, { ...DEFAULT_PARAMS, ...(wp.params || {}), ...(currentParams || {}) });
+    } catch (e) {
+      console.warn('[engine] 看门狗重启失败:', e && e.message);
+    }
+    if (attempt < 2) scheduleVideoWatchdog(wp, attempt + 1);
+  }, 6000);
+}
+
 /** 直接应用壁纸（启动恢复 / 窗口重建恢复 / 同壁纸重应用） */
 function applyWallpaperDirect(wp, params) {
+  clearTimeout(videoApplyWatchdog);
   currentWallpaper = wp;
   currentParams = { ...DEFAULT_PARAMS, ...(wp.params || {}), ...(params || {}) };
   store.setCurrent(wp.id, currentParams);
@@ -635,7 +690,13 @@ function applyWallpaperDirect(wp, params) {
           setTimeout(() => tryStart(retries - 1), 300);
           return;
         }
+        // 窗口句柄还没拿到就起 mpv，会以 --wid=0 起一个看不见的独立窗口（看起来像“没播放”）
+        if (!wallpaperHwnd && retries > 0) {
+          setTimeout(() => tryStart(retries - 1), 300);
+          return;
+        }
         videoEngine.start(wp.path, wallpaperHwnd, currentParams);
+        scheduleVideoWatchdog(wp, 1);
       };
       setTimeout(() => tryStart(6), 250);
       break;
@@ -660,6 +721,7 @@ function applyWallpaperDirect(wp, params) {
  * - 静态→静态：wallpaper.html 内 CSS 交叉淡入（新图叠旧图淡入）。
  */
 async function transitionWallpaper(wp, params, prev) {
+  clearTimeout(videoApplyWatchdog);
   lastApplyAt = Date.now();
   currentWallpaper = wp;
   currentParams = { ...DEFAULT_PARAMS, ...(wp.params || {}), ...(params || {}) };
@@ -686,6 +748,7 @@ async function transitionWallpaper(wp, params, prev) {
         sendToWallpaper({ type: 'video', params: currentParams, rect: desktop.getDesktopRect() });
       });
     }
+    scheduleVideoWatchdog(wp, 1);
   } else {
     // 切到静态（图片/网页）
     exeWallpaper.stop();
@@ -741,6 +804,7 @@ function updateParams(patch) {
  */
 function stopWallpaper() {
   if (!currentWallpaper) return { ok: true };
+  clearTimeout(videoApplyWatchdog);
   videoEngine.stopAll();
   exeWallpaper.stop();
   sendToWallpaper({ type: 'blank' });
@@ -1419,8 +1483,9 @@ function setupIpc() {
     notifyMain('update:install-state', { stage: 'downloading' });
     try {
       const res = await updater.downloadLatestInstaller((p) => notifyMain('update:download-progress', p));
-      notifyMain('update:install-state', { stage: 'launching' });
+      // 先确认安装器已成功安排（失败会抛错 → 界面显示原因，不再「闪退但没装」）
       updater.runInstaller(res.installerPath);
+      notifyMain('update:install-state', { stage: 'launching' });
       // 防覆盖安装并发（v1.8.3）：旧实例若仍占用 exe/resources，NSIS /S 覆盖写盘会
       // 半装/混版（安装后首启 JS/DOM 不一致 → “窗口在但点击无响应”）。这里 spawn
       // 后立即同步清理引擎/窗口释放文件锁，300ms 留渲染层画“即将安装”，随后退出；
@@ -1916,6 +1981,8 @@ if (gotLock) {
     }
     try { globalShortcut.unregisterAll(); } catch (_) {}
     stopStatsCollector();
+    // 退出前把缓冲日志补一次（此时同步写一次是必要的，不影响运行期）
+    try { flushEngineLog(true); } catch (_) {}
   });
 
   app.on('window-all-closed', () => {

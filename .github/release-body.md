@@ -1,33 +1,40 @@
-# v1.21.2 更新内容
+# v1.22.0 更新内容
 
 ## 本版下载（Windows 10 / 11 · x64 · 约 280 MB · 内置全格式解码器 + 精选壁纸）
 
-- 国内加速①（gh-proxy.com）：[WallpaperStudio-Setup-1.21.2.exe](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe)
-- 国内加速②（ghfast.top）：[WallpaperStudio-Setup-1.21.2.exe](https://ghfast.top/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe)
-- GitHub 直连：[WallpaperStudio-Setup-1.21.2.exe](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe)
+- 国内加速①（gh-proxy.com）：[WallpaperStudio-Setup-1.22.0.exe](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe)
+- 国内加速②（ghfast.top）：[WallpaperStudio-Setup-1.22.0.exe](https://ghfast.top/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe)
+- GitHub 直连：[WallpaperStudio-Setup-1.22.0.exe](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe)
 - 已安装旧版？客户端「设置 → 检查更新」可应用内一键更新，无需重新下载安装包。
 
-## v1.21.2 批量导入、静态壁纸播放修复与性能优化
+## v1.22.0 壁纸声音、筛选排序与稳定性修复
+
+**新增功能**
+
+- **播放壁纸自带声音** —— 视频壁纸现在可以出声音：右侧「壁纸调节 → 播放壁纸声音」开关一键开启 / 关闭，音量 0~100 独立调节（含 0 / 25 / 50 / 70 / 100 固定点），另有「静音」快捷按钮。关闭开关只静音、不丢音量，重新打开立即恢复；切换壁纸时会沿用该壁纸自己的声音设置。默认开启、音量 60%，嫌吵可在参数面板关掉
+- **壁纸库筛选与排序** —— 搜索框左侧新增「筛选」菜单：按**添加时间**（最新/最早在前）、**名称拼音**（A→Z / Z→A）、**按类型分组**排序，还可按**首字母 A~Z / #** 快速筛出某一类壁纸；首字母按钮会按当前库内容自动置灰无结果的字母
+- **搜索栏一键清空** —— 输入内容后搜索框右侧出现 ✕，点一下清空并立即恢复列表，焦点仍留在输入框可继续输入
+- **工具栏吸顶** —— 壁纸库的「暂停壁纸 / 下一张 / 停止使用 / 添加壁纸文件 / 添加网页壁纸」以及筛选、搜索固定在页面顶部，向下滚动浏览壁纸时始终可见可用
+- **定时轮换区改造** —— 启用开关、切换间隔、切换顺序、轮换范围全部移到页面顶部；新增与壁纸库一致的搜索框与筛选（排序 + 首字母），自定义轮换列表同样支持；调节这些参数时**窗口不再自动变透明**，看清自己在点什么
 
 **修复问题**
 
-- **一次性把几十张壁纸加入库失败** —— 旧版「添加壁纸」只把选中的**文件**逐个判类型，选中整个文件夹时文件夹会被判为不支持类型而全部跳过，于是一张都加不进去；同时逐张调用 `addWallpaper` 会触发 N 次全量查重 + N 次写盘（O(n²)），库一大就卡死。现在：① 文件选择框支持直接选文件夹，且拖入文件夹会**递归扫描**其中的壁纸文件（自动跳过隐藏 / 系统目录、限深 6 层 / 5000 个，防止误拖整个磁盘卡死）；② 批量路径先统一展开、去重、识别类型，再一次性入库 + 一次落盘，几十~几百张也只写一次；③ 扩展名识别改用 `path.extname`，修复目录名含点（如 `D:\pics.2026\photo`）时被误判类型的问题
-- **静态壁纸无法正常选择播放** —— 根因是渲染层用 `'file:///' + 路径` 裸拼 URL，路径一旦含中文 / 空格 / `#` / `?` / `%` 等字符，Chromium 就会加载失败；壁纸页 `onerror` 只回「渲染就绪」却不挂图，表现为「应用成功但桌面黑屏」。现在主界面 / 预览窗 / 壁纸窗统一走 `toFileUrl()` 逐段编码（保留盘符冒号），特殊字符路径的静态图片（以及视频 / 网页 / 缩略图）都能正常加载播放
-
-**性能优化**
-
-- **光标命中轮询零原生调用**：快捷方式转盘 / 文件收纳区 / 桌面组件三套 30ms 轮询共用一次光标坐标缓存（TTL 12ms + 250ms 时间桶），光标静止与窗口未移动时不再重复调用 `GetCursorPos` / `ScreenToClient`，悬停响应不变
-- **视频引擎闲时降频**：距循环交界 >5 秒时 mpv `time-pos` 查询从 200ms 降到 1s，逼近结尾自动恢复原节奏，平滑循环过渡精度不受影响
+- **应用内下载完成后闪退、版本却没更新** —— 根因是 NSIS 安装器启动时若检测到旧实例仍在运行，静默模式（`/S`）会直接放弃安装；旧实现拉起安装器 300ms 后就退出，Electron 异步退出还没完成，安装器早已判定「应用正在运行」而静默失败。现改为：先校验安装包完整（存在且非空），再由一个完全独立的系统进程等待本进程 PID 真正退出、延迟释放文件锁，最后才以 `/S` 启动安装器；安装包缺失/损坏会在下载框里明确提示，不再无声闪退
+- **部分情况下选择动态壁纸后不播放** —— 三处加固：① 起播前必须拿到有效窗口句柄，避免以 `--wid=0` 起一个看不见的 mpv；② 前台槽 8 秒未就绪自动重试（最多 3 次、间隔递增），无黑屏替换失败也纳入同一重试预算；③ 应用后 6 秒看门狗检查「仍是这张视频壁纸但引擎没在跑」，自动重新拉起，最多补两次
+- **软件偶发卡死、点击无响应** —— 主进程日志原来每条都做 `existsSync + statSync + appendFileSync` 三次同步磁盘 IO，视频引擎每秒多条日志在机械盘/杀软扫描下会把事件循环整段堵死。现改为内存缓冲 + 1 秒合并异步落盘（退出时同步补写）；壁纸网格改为文档片段一次插入，几百张卡片不再逐个触发重排
+- **部分情况下搜索栏无法输入** —— 点击搜索框后主动确认焦点；窗口重新获得焦点时若焦点掉到 `body`，自动接回上次编辑的输入框；`Esc` 可直接清空当前搜索
 
 **测试**
 
-- 自建离线断言 25/25 通过（文件夹递归展开、隐藏 / 系统目录过滤、大小写扩展名、路径编码等价类等）；既有回归：音律动效绘制 70、流动像素级 20、组件宿主 15、设置页真实渲染 69、天气地名 84、信息看板 94、城市输入 17，均 0 失败 0 控制台错误；真机功能测试 52/52 通过
+- 新增 UI 专项 29 项（吸顶、筛选菜单、拼音排序、首字母筛选、搜索清除、轮换区搜索、调参不变透明、声音开关）全通过；声音参数拼装 5 项、旧配置迁移 6 项全通过
+- 既有回归全绿：设置页渲染 69、音律动效绘制 70、流动像素级 20、组件宿主 15、天气地名 84、信息看板 94、城市输入 17、转盘去重自愈 21；真机冒烟 49 项通过（3 项为本机光标 DPI 环境噪音）、0 控制台错误
 ---
 
 # 历史版本（新 → 旧，安装包均已随各版本 Release 发布）
 
 | 版本 | 国内加速下载 | GitHub 直连 |
 |---|---|---|
+| v1.22.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe) |
 | v1.21.2 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe) |
 | v1.21.1 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.1/WallpaperStudio-Setup-1.21.1.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.1/WallpaperStudio-Setup-1.21.1.exe) |
 | v1.21.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.0/WallpaperStudio-Setup-1.21.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.0/WallpaperStudio-Setup-1.21.0.exe) |
@@ -68,6 +75,22 @@
 > 更早版本（v1.0.0）为内部首发，未提供公开安装包。
 
 # 历史版本更新说明
+
+## v1.21.2 批量导入、静态壁纸播放修复与性能优化
+
+**修复问题**
+
+- **一次性把几十张壁纸加入库失败** —— 旧版「添加壁纸」只把选中的**文件**逐个判类型，选中整个文件夹时文件夹会被判为不支持类型而全部跳过，于是一张都加不进去；同时逐张调用 `addWallpaper` 会触发 N 次全量查重 + N 次写盘（O(n²)），库一大就卡死。现在：① 文件选择框支持直接选文件夹，且拖入文件夹会**递归扫描**其中的壁纸文件（自动跳过隐藏 / 系统目录、限深 6 层 / 5000 个，防止误拖整个磁盘卡死）；② 批量路径先统一展开、去重、识别类型，再一次性入库 + 一次落盘，几十~几百张也只写一次；③ 扩展名识别改用 `path.extname`，修复目录名含点（如 `D:\pics.2026\photo`）时被误判类型的问题
+- **静态壁纸无法正常选择播放** —— 根因是渲染层用 `'file:///' + 路径` 裸拼 URL，路径一旦含中文 / 空格 / `#` / `?` / `%` 等字符，Chromium 就会加载失败；壁纸页 `onerror` 只回「渲染就绪」却不挂图，表现为「应用成功但桌面黑屏」。现在主界面 / 预览窗 / 壁纸窗统一走 `toFileUrl()` 逐段编码（保留盘符冒号），特殊字符路径的静态图片（以及视频 / 网页 / 缩略图）都能正常加载播放
+
+**性能优化**
+
+- **光标命中轮询零原生调用**：快捷方式转盘 / 文件收纳区 / 桌面组件三套 30ms 轮询共用一次光标坐标缓存（TTL 12ms + 250ms 时间桶），光标静止与窗口未移动时不再重复调用 `GetCursorPos` / `ScreenToClient`，悬停响应不变
+- **视频引擎闲时降频**：距循环交界 >5 秒时 mpv `time-pos` 查询从 200ms 降到 1s，逼近结尾自动恢复原节奏，平滑循环过渡精度不受影响
+
+**测试**
+
+- 自建离线断言 25/25 通过（文件夹递归展开、隐藏 / 系统目录过滤、大小写扩展名、路径编码等价类等）；既有回归：音律动效绘制 70、流动像素级 20、组件宿主 15、设置页真实渲染 69、天气地名 84、信息看板 94、城市输入 17，均 0 失败 0 控制台错误；真机功能测试 52/52 通过
 
 ## v1.21.1 更新后快捷方式重复修复
 
