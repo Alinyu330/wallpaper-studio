@@ -43,6 +43,16 @@
     const nameEl = document.getElementById('name');
     const resEl = document.getElementById('res');
 
+    // 本地路径 → file:// URL（逐段编码，兼容中文/空格/#/?/%）
+    function toFileUrl(p) {
+      const s = String(p || '').replace(/\\/g, '/');
+      const segs = s.split('/');
+      if (segs.length && /^[A-Za-z]:$/.test(segs[0])) {
+        return 'file:///' + segs[0] + '/' + segs.slice(1).map(encodeURIComponent).join('/');
+      }
+      return 'file:///' + segs.map(encodeURIComponent).join('/');
+    }
+
     function buildFilter(p) {
       const b = (100 + (p.brightness || 0)) / 100;
       const c = (100 + (p.contrast || 0)) / 100;
@@ -73,19 +83,19 @@
 
       if (wp.type === 'image') {
         const img = document.createElement('img');
-        img.src = 'file:///' + wp.path.replace(/\\/g, '/');
+        img.src = toFileUrl(wp.path);
         img.onerror = () => { clearMedia(); placeholder.textContent = '无法加载图片'; };
         stage.appendChild(img); media = img;
       } else if (wp.type === 'video') {
         const v = document.createElement('video');
         v.autoplay = true; v.muted = true; v.loop = p.loop !== false; v.playsInline = true;
-        v.src = 'file:///' + wp.path.replace(/\\/g, '/');
+        v.src = toFileUrl(wp.path);
         v.onerror = () => { clearMedia(); placeholder.textContent = '浏览器不支持该视频编码，实际壁纸由 mpv 播放'; };
         stage.appendChild(v); media = v;
       } else if (wp.type === 'web') {
         const f = document.createElement('iframe');
         const url = wp.url || wp.path;
-        f.src = /^https?:/i.test(url) ? url : 'file:///' + wp.path.replace(/\\/g, '/');
+        f.src = /^https?:/i.test(url) ? url : toFileUrl(wp.path);
         f.setAttribute('allow', 'autoplay; fullscreen');
         stage.appendChild(f); media = f;
       } else {

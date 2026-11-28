@@ -688,6 +688,18 @@ class VideoEngine {
     if (this._fastTimer) return;      // 结尾快速轮询已激活
     if (!this.smoothLoop || !this._loopEnabled || this.expectPause) return;
 
+    // 自适应轮询：距离循环交界 >5s 时把 time-pos 查询从 200ms 降到 1s
+    // （一次查询 = 一次 mpv IPC 往返，5 次/秒常驻是隐形 CPU 开销），
+    // 只在逼近结尾时才恢复到 200ms 节奏，保证溶解调度精度不变。
+    const lastTp = this.front.lastTimePos;
+    if (typeof lastTp === 'number' && this.duration > 6 && this.duration - lastTp > 5) {
+      const now = Date.now();
+      if (now < (this._slowTickNext || 0)) return;
+      this._slowTickNext = now + 1000;
+    } else {
+      this._slowTickNext = 0;
+    }
+
     // 常规轮询：只在「接近结尾」时切换到快速轮询，其余交给 200ms 节奏
     this.front.query('time-pos', 1200).then((tp) => {
       if (this.stopping || this.fading || typeof tp !== 'number') return;

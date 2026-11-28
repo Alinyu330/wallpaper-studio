@@ -289,6 +289,18 @@ class Store {
     return wp;
   }
 
+  /**
+   * 批量入库：一次 push + 一次 save。
+   * 逐张调用 addWallpaper 会触发 N 次 find + N 次 save()，几十张时主进程
+   * 卡顿且落盘时机错乱；批量入口把合并后的库一次性写盘。
+   */
+  addWallpapers(items) {
+    if (!items || !items.length) return [];
+    for (const wp of items) this.data.wallpapers.unshift(wp);
+    this.save();
+    return items;
+  }
+
   removeWallpaper(id) {
     const idx = this.data.wallpapers.findIndex(w => w.id === id);
     if (idx >= 0) {

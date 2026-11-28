@@ -14,7 +14,7 @@ const { WidgetsHost } = require('./src/widgets-host');
 const { WeatherService } = require('./src/weather');
 const desktop = require('./src/desktop');
 const sysVolume = require('./src/sys-volume');
-const { detectType, DIALOG_FILTERS } = require('./src/file-types');
+const { detectType, DIALOG_FILTERS, collectWallpaperFiles } = require('./src/file-types');
 const lockscreen = require('./src/lockscreen');
 const updater = require('./src/updater');
 const { dispose: jobGuardDispose } = require('./src/job-guard');
@@ -1199,7 +1199,8 @@ function setupIpc() {
   ipcMain.handle('wallpaper:add-files', async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
       title: '选择壁纸文件',
-      properties: ['openFile', 'multiSelections'],
+      // openDirectory：允许一次选中整个壁纸文件夹批量入库（含递归扫描）
+      properties: ['openFile', 'openDirectory', 'multiSelections'],
       filters: DIALOG_FILTERS,
     });
     if (res.canceled || !res.filePaths.length) return [];
@@ -1604,12 +1605,18 @@ function setupIpc() {
 }
 
 function addFiles(paths) {
-  const added = [];
-  for (const p of paths) {
-    if (!fs.existsSync(p)) continue;
+  // 展开文件夹 + 去重 + 类型识别；一次入库几十~几百张也只遍历一次现有库，
+  // 不再每次 addWallpaper 触发一次全量 find（旧实现是 O(n²)，库一大就卡）
+  const files = collectWallpaperFiles(paths);
+  const existing = new Set(store.wallpapers.map(w => path.resolve(w.path).toLowerCase()));
+  const batch = [];
+  for (const p of files) {
+    const key = path.resolve(p).toLowerCase();
+    if (existing.has(key)) continue;
+    existing.add(key);
     const type = detectType(p);
     if (!type) continue;
-    const wp = store.addWallpaper({
+    batch.push({
       id: genId(),
       name: path.basename(p),
       path: p, type,
@@ -1617,10 +1624,12 @@ function addFiles(paths) {
       favorite: false,
       params: {},
     });
-    added.push(wp);
   }
-  notifyMain('wallpaper:list-changed', store.wallpapers);
-  return added;
+  if (batch.length) {
+    store.addWallpapers(batch);
+    notifyMain('wallpaper:list-changed', store.wallpapers);
+  }
+  return batch;
 }
 
 function checkMpvInPath() {

@@ -484,21 +484,48 @@ function ensureWidgetsOverlay(hwnd) {
 /**
  * 光标是否命中任一矩形（物理像素，相对 hwnd 客户区）。
  * 用于组件覆盖层的输入开关轮询（替代低级鼠标钩子，避免主线程死锁）。
+ *
+ * 性能：转盘 / 收纳区 / 组件三套 30ms 轮询都在调 cursorInRects，
+ * 每个 tick 都要两次 koffi 跨语言调用（GetCursorPos + ScreenToClient）。
+ * 光标静止是常态（绝大多数 tick），缓存「屏幕坐标 + 窗口矩形签名 → 命中结果」
+ * 后这些 tick 零原生调用，空闲 CPU 明显下降；坐标或矩形一变立即失效重算。
+ * 注意必须同时纳入 hwnd：多个窗口在同一屏幕坐标下的命中结果并不相同。
  */
+let _cursorHitKey = null;
+let _cursorHitVal = false;
+// 三个覆盖层窗口的 30ms 定时器在同一帧内先后触发，共享一次光标读取
+// （TTL 10ms：远小于轮询间隔，不牺牲悬停响应）
+let _cursorPos = { x: NaN, y: NaN, at: 0 };
 function cursorInRects(hwnd, rects) {
   if (!hwnd || !rects || !rects.length) return false;
-  // 注意：koffi 的 struct pointer 参数必须传对象字面量（{x,y}），
-  // 传数组 [0,0] 会抛 TypeError —— 在 Electron 主进程的定时器回调里
-  // 未捕获异常会弹出模态错误对话框，冻结整个事件循环（表现为
-  // 视频壁纸黑屏、mpv 无法启动/恢复）。
-  const pt = { x: 0, y: 0 };
-  if (!GetCursorPos(pt)) return false;
-  if (!DScreenToClient(hwnd, pt)) return false;
-  const x = pt.x, y = pt.y;
-  for (const r of rects) {
-    if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) return true;
+  // 用光标屏幕坐标 + 矩形签名做缓存键；rects 数组通常每 800ms 才重建一次，
+  // 直接以其首项内容判变（数组被原地改写时也能识别）。
+  const now = Date.now();
+  if (now - _cursorPos.at > 10) {
+    const p = { x: 0, y: 0 };
+    if (!GetCursorPos(p)) return false;
+    _cursorPos = { x: p.x, y: p.y, at: now };
   }
-  return false;
+  const pt = _cursorPos;
+  const r0 = rects[0];
+  // 时间桶（250ms）：即使窗口移动但 rects 尚未重新上报，最多 stale 250ms
+  // 就会重算一次，不会永久卡在旧命中结果上。
+  const bucket = Math.floor(now / 250);
+  const sig = `${hwnd}|${pt.x},${pt.y}|${rects.length}|${r0 ? r0.x + ',' + r0.y + ',' + r0.w + ',' + r0.h : ''}|${bucket}`;
+  if (sig === _cursorHitKey) return _cursorHitVal;
+  // koffi 的 struct pointer 参数必须传对象字面量（{x,y}），传数组会抛 TypeError
+  const client = { x: pt.x, y: pt.y };
+  if (!DScreenToClient(hwnd, client)) return false;
+  let hit = false;
+  for (const r of rects) {
+    if (client.x >= r.x && client.x <= r.x + r.w && client.y >= r.y && client.y <= r.y + r.h) {
+      hit = true;
+      break;
+    }
+  }
+  _cursorHitKey = sig;
+  _cursorHitVal = hit;
+  return hit;
 }
 
 /**

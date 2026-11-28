@@ -14,6 +14,21 @@ const state = {
   update: null,        // {hasUpdate, current, latest, releaseUrl, notes?, installerUrl?, error?}
 };
 
+/**
+ * 本地路径 → file:// URL。
+ * 必须逐段 encodeURIComponent，否则中文/空格/#/?/% 等字符会被浏览器当成
+ * URL 结构（片段/查询/非法转义）而加载失败 —— 这正是「静态壁纸选了不显示、
+ * 缩略图空白」的根因。盘符段（C:）保留冒号，路径分隔符保留。
+ */
+function toFileUrl(p) {
+  const s = String(p || '').replace(/\\/g, '/');
+  const segs = s.split('/');
+  if (segs.length && /^[A-Za-z]:$/.test(segs[0])) {
+    return 'file:///' + segs[0] + '/' + segs.slice(1).map(encodeURIComponent).join('/');
+  }
+  return 'file:///' + segs.map(encodeURIComponent).join('/');
+}
+
 const TYPE_LABEL = { image: '图片', video: '视频', exe: '程序', web: '网页' };
 const DEFAULT_PARAMS = {
   speed: 1, brightness: 0, contrast: 0, saturation: 0,
@@ -350,7 +365,7 @@ function createCard(wp) {
     const img = document.createElement('img');
     img.loading = 'lazy';
     img.decoding = 'async';
-    img.src = 'file:///' + wp.path.replace(/\\/g, '/');
+    img.src = toFileUrl(wp.path);
     img.onerror = () => img.remove();
     thumb.appendChild(img);
   } else if (wp.type === 'video') {
@@ -358,7 +373,7 @@ function createCard(wp) {
     const v = document.createElement('video');
     v.preload = 'metadata';
     v.muted = true;
-    v.dataset.src = 'file:///' + wp.path.replace(/\\/g, '/') + '#t=0.5';
+    v.dataset.src = toFileUrl(wp.path) + '#t=0.5';
     v.onerror = () => v.remove();
     thumb.appendChild(v);
     getThumbObserver().observe(v);
@@ -549,21 +564,21 @@ function renderPreview() {
   if (wp.type === 'image') {
     ph.classList.add('hidden');
     const img = document.createElement('img');
-    img.src = 'file:///' + wp.path.replace(/\\/g, '/');
+    img.src = toFileUrl(wp.path);
     img.onerror = () => { img.remove(); ph.classList.remove('hidden'); ph.textContent = '无法加载图片'; };
     stage.appendChild(img);
   } else if (wp.type === 'video') {
     ph.classList.add('hidden');
     const v = document.createElement('video');
     v.autoplay = true; v.muted = true; v.loop = true; v.playsInline = true;
-    v.src = 'file:///' + wp.path.replace(/\\/g, '/');
+    v.src = toFileUrl(wp.path);
     v.onerror = () => { v.remove(); ph.classList.remove('hidden'); ph.textContent = '浏览器不支持该视频编码，实际壁纸由 mpv 播放'; };
     stage.appendChild(v);
   } else if (wp.type === 'web') {
     ph.classList.add('hidden');
     const f = document.createElement('iframe');
     const url = wp.url || wp.path;
-    f.src = /^https?:/i.test(url) ? url : 'file:///' + wp.path.replace(/\\/g, '/');
+    f.src = /^https?:/i.test(url) ? url : toFileUrl(wp.path);
     f.setAttribute('allow', 'autoplay; fullscreen');
     f.setAttribute('sandbox', 'allow-scripts allow-same-origin');
     stage.appendChild(f);
@@ -992,7 +1007,7 @@ function makeThumbMedia(wp, { playing = false } = {}) {
     const img = document.createElement('img');
     img.loading = 'lazy';
     img.decoding = 'async';
-    img.src = 'file:///' + wp.path.replace(/\\/g, '/');
+    img.src = toFileUrl(wp.path);
     img.onerror = () => img.remove();
     return img;
   }
@@ -1005,11 +1020,11 @@ function makeThumbMedia(wp, { playing = false } = {}) {
     if (playing) {
       v.autoplay = true;
       v.loop = true;
-      v.src = 'file:///' + wp.path.replace(/\\/g, '/');
+      v.src = toFileUrl(wp.path);
     } else {
       // 静态首帧缩略图：进视口才解码。轮换队列每次切换壁纸都会重建，
       // 若立即赋 src 就等于把所有视频壁纸的解码器再建一遍（哪怕设置页是隐藏的）
-      v.dataset.src = 'file:///' + wp.path.replace(/\\/g, '/') + '#t=0.5';
+      v.dataset.src = toFileUrl(wp.path) + '#t=0.5';
       getThumbObserver().observe(v);
     }
     return v;

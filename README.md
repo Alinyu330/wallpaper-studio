@@ -6,7 +6,7 @@
 
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
-![Version](https://img.shields.io/badge/version-1.21.1-7c5cff)
+![Version](https://img.shields.io/badge/version-1.21.2-7c5cff)
 
 ## 官网
 
@@ -15,12 +15,12 @@
 
 ## 下载
 
-**最新版 v1.21.1 安装包**（Windows 10 / 11 · x64 · 约 280 MB · 内置全格式解码器 + 精选壁纸 · GPL-3.0 开源并明确禁止闭源商用）：
+**最新版 v1.21.2 安装包**（Windows 10 / 11 · x64 · 约 280 MB · 内置全格式解码器 + 精选壁纸 · GPL-3.0 开源并明确禁止闭源商用）：
 
-> 本版新增：修复**应用内更新后快捷方式重复** —— 更新（覆盖安装）后桌面上会重新出现一个「壁纸工坊」快捷方式，而转盘里本来就有一个；此时无论用桌面拖拽、点选/框选还是「一键收纳」去收它，转盘里只会多出一个一模一样的条目，把多出来的条目移除它又回到桌面，怎么都清不干净。现在更新不再往桌面重建本应用快捷方式，收纳也会先按快捷方式指向的目标认身份：发现是同一个应用就就地合并、不再追加重复条目，启动时还会自动把历史遗留的重复项与桌面残留一并收干净。
+> 本版修复：**一次性把几十张壁纸加入库失败**、**静态壁纸无法正常选择播放**，并持续优化 CPU / GPU / 内存占用。批量导入现在支持直接选整个文件夹递归收图、去重后一次入库，几十~几百张也只落盘一次；静态图片路径中的中文 / 空格 / `#` 等特殊字符不再导致加载失败黑屏；光标轮询共享缓存、视频引擎闲时降频，占用更低而观感不变。
 
-- 国内加速①：[gh-proxy.com 下载](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.1/WallpaperStudio-Setup-1.21.1.exe)
-- 国内加速②：[ghfast.top 下载](https://ghfast.top/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.1/WallpaperStudio-Setup-1.21.1.exe)
+- 国内加速①：[gh-proxy.com 下载](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe)
+- 国内加速②：[ghfast.top 下载](https://ghfast.top/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe)
 - GitHub 直连：[Releases 页面](https://github.com/Alinyu330/wallpaper-studio/releases)（含全部历史版本）
 
 > 已安装旧版？客户端「设置 → 检查更新」即可应用内一键更新，无需重新下载安装包。
@@ -91,6 +91,7 @@
 
 | 版本 | 国内加速下载 | GitHub 直连 |
 |---|---|---|
+| v1.21.2 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe) |
 | v1.21.1 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.1/WallpaperStudio-Setup-1.21.1.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.1/WallpaperStudio-Setup-1.21.1.exe) |
 | v1.21.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.0/WallpaperStudio-Setup-1.21.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.0/WallpaperStudio-Setup-1.21.0.exe) |
 | v1.20.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.20.0/WallpaperStudio-Setup-1.20.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.20.0/WallpaperStudio-Setup-1.20.0.exe) |
@@ -128,6 +129,22 @@
 | v1.1.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.1.0/WallpaperStudio-Setup-1.1.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.1.0/WallpaperStudio-Setup-1.1.0.exe) |
 
 > 各版本更新内容见下方「新增功能与修复问题」分节与 [官网更新日志](https://wallpaper-studio.pages.dev/#changelog)；更早版本（v1.0.0）见 [Releases 页面](https://github.com/Alinyu330/wallpaper-studio/releases)。
+
+## v1.21.2 批量导入、静态壁纸播放修复与性能优化
+
+**修复问题**
+
+- **一次性把几十张壁纸加入库失败** —— 旧版「添加壁纸」只把选中的**文件**逐个判类型，选中整个文件夹时文件夹会被判为不支持类型而全部跳过，于是一张都加不进去；同时逐张调用 `addWallpaper` 会触发 N 次全量查重 + N 次写盘（O(n²)），库一大就卡死。现在：① 文件选择框支持直接选文件夹，且拖入文件夹会**递归扫描**其中的壁纸文件（自动跳过隐藏 / 系统目录、限深 6 层 / 5000 个，防止误拖整个磁盘卡死）；② 批量路径先统一展开、去重、识别类型，再一次性入库 + 一次落盘，几十~几百张也只写一次；③ 扩展名识别改用 `path.extname`，修复目录名含点（如 `D:\pics.2026\photo`）时被误判类型的问题
+- **静态壁纸无法正常选择播放** —— 根因是渲染层用 `'file:///' + 路径` 裸拼 URL，路径一旦含中文 / 空格 / `#` / `?` / `%` 等字符，Chromium 就会加载失败；壁纸页 `onerror` 只回「渲染就绪」却不挂图，表现为「应用成功但桌面黑屏」。现在主界面 / 预览窗 / 壁纸窗统一走 `toFileUrl()` 逐段编码（保留盘符冒号），特殊字符路径的静态图片（以及视频 / 网页 / 缩略图）都能正常加载播放
+
+**性能优化**
+
+- **光标命中轮询零原生调用**：快捷方式转盘 / 文件收纳区 / 桌面组件三套 30ms 轮询共用一次光标坐标缓存（TTL 12ms + 250ms 时间桶），光标静止与窗口未移动时不再重复调用 `GetCursorPos` / `ScreenToClient`，悬停响应不变
+- **视频引擎闲时降频**：距循环交界 >5 秒时 mpv `time-pos` 查询从 200ms 降到 1s，逼近结尾自动恢复原节奏，平滑循环过渡精度不受影响
+
+**测试**
+
+- 自建离线断言 25/25 通过（文件夹递归展开、隐藏 / 系统目录过滤、大小写扩展名、路径编码等价类等）；既有回归：音律动效绘制 70、流动像素级 20、组件宿主 15、设置页真实渲染 69、天气地名 84、信息看板 94、城市输入 17，均 0 失败 0 控制台错误；真机功能测试 52/52 通过
 
 ## v1.21.1 更新后快捷方式重复修复
 

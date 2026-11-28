@@ -27,6 +27,20 @@
     let webLoadedUrl = null;
     let curImg = null;
 
+    // 本地路径 → file:// URL：必须逐段编码，否则中文/空格/#/?/% 等字符会
+    // 导致 Chromium 加载失败（表现为「应用成功但壁纸黑屏」）。
+    // encodeURIComponent 整串会把盘符冒号与分隔符也编码掉，故按段处理。
+    function toFileUrl(p) {
+      const s = String(p || '').replace(/\\/g, '/');
+      const segs = s.split('/');
+      // 首段若是盘符（C:）保留，其余段编码
+      if (segs.length && /^[A-Za-z]:$/.test(segs[0])) {
+        segs[0] = segs[0] + '/';
+        return 'file:///' + segs[0] + segs.slice(1).map(encodeURIComponent).join('/');
+      }
+      return 'file:///' + segs.map(encodeURIComponent).join('/');
+    }
+
     function buildFilter(p) {
       const b = (100 + (p.brightness || 0)) / 100;
       const c = (100 + (p.contrast || 0)) / 100;
@@ -41,7 +55,7 @@
     function renderImage(payload) {
       hideWeb();
       const img = document.createElement('img');
-      img.src = 'file:///' + payload.src.replace(/\\/g, '/');
+      img.src = toFileUrl(payload.src);
       img.style.objectFit = fitOf(payload.params);
       img.style.filter = buildFilter(payload.params);
       const show = () => {

@@ -41,6 +41,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*.exe
-          generate_release_notes: true
+          # 中文 Release 正文：新版本信息与安装包链接在前、历史版本与链接在后。
+          # 随 tag 一起提交，CI 在打 tag 时检出该文件并直接采用。
+          body_path: .github/release-body.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
