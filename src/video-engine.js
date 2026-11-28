@@ -111,6 +111,12 @@ class VideoEngine {
     this.stopping = false;
     this.gen++;
     const gen = this.gen;
+    // 换了一张壁纸就重置重试预算：否则上一张坏文件耗尽的 3 次会连累新壁纸
+    if (this._retryFile !== file) {
+      this._retryFile = file;
+      this._startRetries = 0;
+      this._lastFallbackAt = 0;
+    }
     this.file = file;
     this.wid = wid;
     // 引擎约定：前台循环交给「播完定格 + 交替」机制，不用 mpv 内部回绕（回绕内部
@@ -146,6 +152,10 @@ class VideoEngine {
       }
       this._startRetries = 0; // 成功即清零
       this._applyFrontAlphaWhenFound(255);
+      // 过渡降级为完整启动时，新画面就绪后补发「已遮盖」回调（清空静态层）
+      const coveredCb = this._pendingCoveredCb;
+      this._pendingCoveredCb = null;
+      if (coveredCb) { try { coveredCb(); } catch (_) {} }
       frontSlot.setPaused(this.expectPause);
       frontSlot.query('duration', 3000).then((d) => {
         if (gen !== this.gen || typeof d !== 'number') return;
@@ -156,6 +166,31 @@ class VideoEngine {
         }
       });
     });
+  }
+
+  /**
+   * 过渡失败回退：先把垫底前台恢复为不透明，再完整重启目标视频。
+   * 关键点：用户的意图是「播放新选中的壁纸」，只回滚旧画面等于点了没反应。
+   */
+  _fallbackToStart(reason) {
+    const file = this.file;
+    const wid = this.wid;
+    const params = this.userParams || this.params;
+    const now = Date.now();
+    if (now - (this._lastFallbackAt || 0) < 1200) return; // 防同一轮反复触发
+    this._lastFallbackAt = now;
+    this.fading = null;
+    this._transFade = null;
+    this._clearFadeTimers();
+    if (this._ghost) {
+      this.front = this._ghost;
+      this._ghost = null;
+      this._applyFrontAlphaWhenFound(255);
+      if (this.front) this.front.onExit = (code) => this._onSlotExit('front', code);
+    }
+    if (!file || this.stopping) return;
+    console.warn(`[engine] 过渡失败（${reason}），改为完整启动目标视频`);
+    this.start(file, wid, params);
   }
 
   /** 前台起播失败的重试（独立于健康检查：此时 front 可能根本没跑起来） */
@@ -284,6 +319,9 @@ class VideoEngine {
     this.stopping = false;
     this.gen++;
     const gen = this.gen;
+    // 切换若退化成「完整重启」，启动成功后仍要通知主进程清空静态层，
+    // 否则旧图片会一直盖在 mpv 上面 —— 用户看到的就是「选了新壁纸但画面没变」。
+    this._pendingCoveredCb = typeof onCovered === 'function' ? onCovered : null;
 
     // 中止进行中的淡出（视频→静态过渡被新的切换打断）：清掉步进定时器并解除等待方
     if (this._fadeOutTimer) { clearTimeout(this._fadeOutTimer); this._fadeOutTimer = null; }
@@ -334,12 +372,10 @@ class VideoEngine {
     const ok = await this._waitForReady(fresh, gen, 8000);
     if (gen !== this.gen) return; // 已被更新的操作取代
     if (!ok || !fresh.isRunning) {
-      console.warn('[engine] 切换淡入：新槽就绪前失效，回滚垫底前台');
-      this.front = ghost || null;
-      this._ghost = null;
-      if (!this.front) return this.start(file, wid, params); // 无垫底可用：直接重启
-      this._applyFrontAlphaWhenFound(255);
-      return;
+      console.warn('[engine] 切换淡入：新槽就绪前失效');
+      // ★ v1.22.1：以前这里只回滚旧壁纸就结束，用户看到的是「点了新壁纸没反应」。
+      //   现在回滚垫底后立刻完整重启新壁纸（带重试预算），确保选中的壁纸真正播出来。
+      return this._fallbackToStart('新槽就绪前失效');
     }
     // 等待子窗口绑定（onReady 回调绑定，可能滞后）
     for (let i = 0; i < 20 && !fresh.childHwnd && gen === this.gen; i++) {
@@ -348,20 +384,16 @@ class VideoEngine {
     const h = this._slotHwnd(fresh);
     if (gen !== this.gen) return;
     if (!h) {
-      console.warn('[engine] 切换淡入：新槽窗口绑定失败，回退直接重启');
-      return this.start(file, wid, params);
+      console.warn('[engine] 切换淡入：新槽窗口绑定失败');
+      return this._fallbackToStart('新槽窗口绑定失败');
     }
     this.winOps.fire('alpha', h, 0);  // 从全透明起步（不闪现）
     const raised = await this.winOps.run('raise', h, 0, 1500); // 隔离执行，防冻结死锁
     if (gen !== this.gen) return;
     if (!raised) {
-      console.warn('[engine] 切换淡入：新槽抬升失败，回退直接重启');
+      console.warn('[engine] 切换淡入：新槽抬升失败');
       fresh.stop();
-      this.front = ghost || null;
-      this._ghost = null;
-      if (!this.front) return this.start(file, wid, params);
-      this._applyFrontAlphaWhenFound(255);
-      return;
+      return this._fallbackToStart('新槽抬升失败');
     }
     fresh.setPaused(this.expectPause);
     if (ghost) { try { ghost.setProperty('mute', true); } catch (_) {} } // 防 0.6s 双声道
@@ -392,9 +424,9 @@ class VideoEngine {
       this.front = this._ghost || null;
       this._ghost = null;
       this._applyFrontAlphaWhenFound(255);
-      if (!this.front && this.file && !this.stopping) {
-        this.start(this.file, this.wid, this.userParams || this.params);
-      }
+      if (this.front) this.front.onExit = (code) => this._onSlotExit('front', code);
+      // 同上：不能停在旧画面上，选中的新壁纸要真正接上
+      if (this.file && !this.stopping) this._fallbackToStart('淡入中新槽失效');
       return;
     }
     const p = Math.min(1, (Date.now() - f.t0) / f.dur);
@@ -408,7 +440,11 @@ class VideoEngine {
       this._applyFrontAlphaWhenFound(255);
       this._dropGhost(); // 旧画面已被完全遮盖，杀掉无黑屏
       console.log('[engine] 壁纸切换淡入完成（全程无黑屏）');
+      // ★ 切换期间为了避免旧前台退出触发修复，临时把 onExit 置空；完成后必须接回，
+      //   否则这一轮之后的崩溃/僵死将无人接管（「偶现壁纸卡住不再恢复」的根因之一）。
+      if (this.front) this.front.onExit = (code) => this._onSlotExit('front', code);
       if (t.onCovered) { try { t.onCovered(); } catch (_) {} }
+      this._pendingCoveredCb = null;
       this._scheduleStandbyRebuild(1200); // 稍等解码稳定再重建待命槽
     }
   }

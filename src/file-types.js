@@ -52,13 +52,13 @@ const DIALOG_FILTERS = [
  * @returns {string[]} 可入库的文件绝对路径
  */
 function collectWallpaperFiles(inputs, opts = {}) {
-  const maxFiles = Math.max(1, Number(opts.maxFiles) || 5000);
-  const maxDepth = Math.max(0, Number(opts.maxDepth) || 6);
+  const maxFiles = Math.max(1, Number(opts.maxFiles) || 10000);
+  const maxDepth = Math.max(0, Number(opts.maxDepth) || 12);
   const out = [];
   const seen = new Set();
   const SKIP_DIRS = new Set([
     'node_modules', '.git', '$recycle.bin', 'system volume information',
-    'appdata', 'windows', 'programdata', '.workbuddy',
+    'appdata', 'windows', 'programdata', '.workbuddy', '.cache', 'dist', 'build',
   ]);
 
   const consider = (p) => {

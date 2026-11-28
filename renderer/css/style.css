@@ -172,8 +172,8 @@ button { font-family: inherit; cursor: pointer; }
 .btn.toggle-loop:not(.active) { opacity: .45; }
 
 /* ---------- 筛选 ---------- */
-.filter-bar { display: flex; gap: 8px; margin-bottom: 18px; align-items: center; }
-.filter-bar .search-box { margin-left: auto; }
+.filter-bar { display: flex; gap: 8px; margin-bottom: 18px; align-items: center; flex-wrap: wrap; row-gap: 8px; }
+.filter-bar .search-box { margin-left: auto; flex-shrink: 0; }
 .chip {
   padding: 6px 14px;
   border-radius: 999px;
@@ -182,6 +182,8 @@ button { font-family: inherit; cursor: pointer; }
   color: var(--text-dim);
   font-size: 12.5px;
   transition: all .15s;
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .chip:hover { color: var(--text); }
 .chip.active { background: var(--grad); border-color: transparent; color: #fff; }
@@ -431,6 +433,7 @@ input, textarea { user-select: text; -webkit-user-select: text; }
 
 /* ---------- 参数面板 ---------- */
 #params-panel {
+  position: relative;
   width: 320px;
   min-width: 240px;
   max-width: 780px;
@@ -441,6 +444,64 @@ input, textarea { user-select: text; -webkit-user-select: text; }
   overflow-y: auto;
   transition: width .18s ease;
 }
+/* 拖动中关闭宽度过渡，否则鼠标移动会「追不上」 */
+#params-panel.resizing { transition: none; user-select: none; }
+
+/* ---------- 壁纸调节区左边缘拖拽手柄 ---------- */
+.pp-resizer {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  z-index: 25;
+  cursor: col-resize;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+/* 悬停时出现的「双向箭头」提示 */
+.pp-resizer::before {
+  content: "⇔";
+  position: absolute;
+  left: 3px;
+  top: 50%;
+  transform: translateY(-50%) scale(.82);
+  width: 16px;
+  height: 30px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 8px;
+  background: var(--grad);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .15s, transform .15s;
+  box-shadow: 0 4px 12px -4px rgba(0,0,0,.7);
+}
+/* 一条可拖动的细亮线，提示这里可以拉 */
+.pp-resizer::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2px;
+  height: 44px;
+  border-radius: 2px;
+  background: transparent;
+  transition: background .15s;
+}
+.pp-resizer:hover::before,
+.pp-resizer.dragging::before {
+  opacity: 1;
+  transform: translateY(-50%) scale(1);
+}
+.pp-resizer:hover::after,
+.pp-resizer.dragging::after { background: var(--accent); }
 .pp-head {
   display: flex; justify-content: space-between; align-items: center;
   margin-bottom: 16px;
@@ -1167,8 +1228,17 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
 .page-sticky .page-head { margin-bottom: 12px; }
 .page-sticky .filter-bar { margin-bottom: 0; }
 /* 吸顶条里允许横向滚动（窄窗口下按钮不换行挤压） */
-.page-sticky .head-actions { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
-.page-sticky .head-actions::-webkit-scrollbar { display: none; }
+.page-sticky .page-head { flex-wrap: wrap; row-gap: 10px; }
+.page-sticky .head-actions { flex-wrap: wrap; overflow: visible; row-gap: 8px; }
+
+/* 定时轮换：参数卡吸顶在搜索栏之下，下滑看队列时也能随时调 */
+#page-rotation .rot-pin {
+  position: sticky;
+  top: var(--rot-sticky-h, 108px);
+  z-index: 24;
+  background: var(--card);
+  box-shadow: 0 14px 22px -20px rgba(0,0,0,.95);
+}
 
 /* ---------- 筛选菜单 ---------- */
 .filter-wrap { position: relative; flex-shrink: 0; }

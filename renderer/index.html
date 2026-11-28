@@ -90,9 +90,13 @@
               <svg viewBox="0 0 24 24" data-page-node-id="YWlQlmg8ajqH4UgHlfUKGG"><rect x="6" y="6" width="12" height="12" rx="1.5" fill="currentColor" data-page-node-id="RhT2C1ukpBwnwiGBKGaybi"/></svg>
               <span data-page-node-id="VaeSC4LNHbAf5C5qzLDwKH">停止使用</span>
             </button>
-            <button class="btn primary" id="btn-add-files" data-page-node-id="ecB7MGV2ci7seCgMYdmxzS">
+            <button class="btn primary" id="btn-add-files" title="选择单个或多个壁纸文件（可框选、Ctrl / Shift 多选）" data-page-node-id="ecB7MGV2ci7seCgMYdmxzS">
               <svg viewBox="0 0 24 24" data-page-node-id="UoZXBp84B5Mun6KtHaqkeP"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" data-page-node-id="pNv1QPNLk8SLoEyQxQ6FHP"/></svg>
               添加壁纸文件
+            </button>
+            <button class="btn ghost" id="btn-add-folder" title="添加整个文件夹（递归扫描其中的壁纸，含子文件夹）" data-page-node-id="btnAddFolder">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" data-page-node-id="icoAddFolder"><path d="M3 7a2 2 0 012-2h4l2 2.5h8a2 2 0 012 2V17a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" stroke-linecap="round"/><path d="M12 11v5M9.5 13.5h5" stroke-linecap="round"/></svg>
+              添加文件夹
             </button>
             <button class="btn ghost" id="btn-add-web" data-page-node-id="4HtshgjpHidy6OqwNf4heg">
               <svg viewBox="0 0 24 24" data-page-node-id="4f75jfA4WwDsBxJpmocHWo"><circle cx="12" cy="12" r="8.5" fill="none" stroke="currentColor" stroke-width="1.6" data-page-node-id="wikiDsK2Pjs6nolbkM7Roz"/><path d="M3.5 12h17M12 3.5c2.5 2.3 3.8 5.3 3.8 8.5S14.5 18.2 12 20.5c-2.5-2.3-3.8-5.3-3.8-8.5S9.5 5.8 12 3.5z" fill="none" stroke="currentColor" stroke-width="1.4" data-page-node-id="l2D9JYs7CkICOT8MCAklaw"/></svg>
@@ -177,7 +181,7 @@
             </div>
           </div>
         </div>
-        <div class="settings-card" data-page-node-id="gb1V3DvrS8mE3CQQ9dV2fM">
+        <div class="settings-card rot-pin" id="rot-params-card" data-page-node-id="gb1V3DvrS8mE3CQQ9dV2fM">
           <label class="switch-row" data-page-node-id="8TWty1UVE9F2QpuNMbofD6">
             <div data-page-node-id="iN8IRzszpTbSo0JfoIvvaz">
               <div class="row-title" data-page-node-id="DQKL6h21Vew7WyJoNtE8pF">启用定时轮换</div>
@@ -949,7 +953,7 @@
           <div class="switch-row" data-page-node-id="lTlJ0SLiBIKl1wRdnG5ByC">
             <div data-page-node-id="AdNVHec1jGCKf17AkIxqoy">
               <div class="row-title" data-page-node-id="qHwJaiIEzZAkSyDk9acL7G">关于</div>
-              <div class="row-sub" id="about-version" data-page-node-id="H2XSgCQCOd87UQWQVzVCad">壁纸工坊 v1.22.0 — 播放壁纸自带声音（开关 + 音量可调）· 壁纸库/轮换区筛选排序（时间 / 拼音 / 首字母）· 搜索一键清空 · 工具栏吸顶 · 静态 / 动态 / 网页 / EXE 壁纸 · 平滑轮换过渡 · 音律动效（颜色流动 / 鼠标划过交互 / 8 样式 8 方向多色渐变）· 桌面组件（信息看板天气支持县 / 区 / 旗 / 镇搜索）· 快捷方式收纳转盘 · 桌面与锁屏</div>
+              <div class="row-sub" id="about-version" data-page-node-id="H2XSgCQCOd87UQWQVzVCad">壁纸工坊 v1.23.0 — 添加壁纸支持文件多选 / 整个文件夹递归 · 壁纸调节区可拖拽调宽 · 定时轮换参数卡吸顶 · 播放可靠性修复 · 静态 / 动态 / 网页 / EXE 壁纸 · 平滑轮换过渡 · 音律动效（颜色流动 / 鼠标划过交互 / 8 样式 8 方向多色渐变）· 桌面组件（信息看板天气支持县 / 区 / 旗 / 镇搜索）· 快捷方式收纳转盘 · 桌面与锁屏</div>
             </div>
           </div>
           <div class="switch-row" data-page-node-id="EAXAMNvvxRIAE2Zf7FsS5F">
@@ -978,6 +982,7 @@
 
     <!-- 右侧参数面板 -->
     <aside id="params-panel" data-page-node-id="NYEtJKz2c8OItIfbW97Y9E">
+      <div class="pp-resizer" id="pp-resizer" title="拖动调整「壁纸调节」区域宽度（双击恢复默认）" data-page-node-id="ppResizer"></div>
       <div class="pp-head" data-page-node-id="6PXxYkRfZDbS7TEQ9xGuao">
         <h3 data-page-node-id="wW36vPHAT6f5GwpAnIYXq6">壁纸调节</h3>
         <span class="pp-type" id="pp-type-badge" data-page-node-id="9HdOO2jBfUTx3AXqam8pav">未选择</span>

@@ -340,7 +340,13 @@ function bindToolbar() {
   $('#btn-add-files').addEventListener('click', async () => {
     const added = await window.api.addFiles();
     if (added.length) toast(`已导入 ${added.length} 个壁纸`);
-    else if (added.length === 0 && state.wallpapers.length === 0) toast('未选择有效的壁纸文件', 'error');
+    else toast('没有导入新壁纸（可能已在库中，或格式不支持）', 'error');
+  });
+  // 添加整个文件夹：递归扫描子目录，一次入库
+  $('#btn-add-folder')?.addEventListener('click', async () => {
+    const added = await window.api.addFolder();
+    if (added.length) toast(`已从文件夹导入 ${added.length} 个壁纸`);
+    else toast('该文件夹里没有找到可用的壁纸文件', 'error');
   });
   $('#btn-add-web').addEventListener('click', () => {
     $('#modal-web').classList.remove('hidden');
@@ -1054,12 +1060,62 @@ function bindParamsPanel() {
 
   // 预览区缩放（加宽/收窄参数面板，预览区随之变化）与弹出独立预览窗口
   const panel = $('#params-panel');
+  const savePanelWidth = () => {
+    try { localStorage.setItem('wp.paramsPanelWidth', String(panel.offsetWidth)); } catch (_) {}
+  };
   $('#btn-preview-zoom-in').addEventListener('click', () => {
     panel.style.width = Math.min(760, panel.offsetWidth + 100) + 'px';
+    savePanelWidth();
   });
   $('#btn-preview-zoom-out').addEventListener('click', () => {
     panel.style.width = Math.max(260, panel.offsetWidth - 100) + 'px';
+    savePanelWidth();
   });
+
+  // ★ v1.22.1：左边缘拖拽改变「壁纸调节」区宽度
+  const resizer = $('#pp-resizer');
+  if (resizer) {
+    try {
+      const w = parseInt(localStorage.getItem('wp.paramsPanelWidth') || '', 10);
+      if (Number.isFinite(w) && w >= 240 && w <= 760) panel.style.width = `${w}px`;
+    } catch (_) {}
+    let dragging = false;
+    let startX = 0;
+    let startW = 0;
+    const onMove = (e) => {
+      if (!dragging) return;
+      // 向左拖 = 变宽（面板贴在右侧）
+      const w = Math.min(760, Math.max(240, startW + (startX - e.clientX)));
+      panel.style.width = `${w}px`;
+    };
+    const onUp = () => {
+      if (!dragging) return;
+      dragging = false;
+      resizer.classList.remove('dragging');
+      panel.classList.remove('resizing');
+      document.body.style.cursor = '';
+      window.removeEventListener('mousemove', onMove);
+      window.removeEventListener('mouseup', onUp);
+      savePanelWidth();
+      applyPreviewParams();
+    };
+    resizer.addEventListener('mousedown', (e) => {
+      e.preventDefault();
+      dragging = true;
+      startX = e.clientX;
+      startW = panel.offsetWidth;
+      resizer.classList.add('dragging');
+      panel.classList.add('resizing');
+      document.body.style.cursor = 'col-resize';
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onUp);
+    });
+    resizer.addEventListener('dblclick', () => {
+      panel.style.width = '320px';
+      savePanelWidth();
+      applyPreviewParams();
+    });
+  }
   $('#btn-preview-popout').addEventListener('click', async () => {
     await window.api.openPreview();
     syncPreviewFull();
@@ -1252,6 +1308,15 @@ function renderRotationPickGrid() {
 }
 
 function bindRotation() {
+  // 参数卡吸顶：吸顶位置 = 顶部标题/搜索条的实际高度（随窗口宽度自适应）。
+  // 只设置 CSS 变量，不改任何布局/边距，视觉与原来一致。
+  const rotPage = $('#page-rotation');
+  const rotSticky = $('#rot-sticky');
+  if (rotPage && rotSticky && typeof ResizeObserver !== 'undefined') {
+    const sync = () => rotPage.style.setProperty('--rot-sticky-h', `${rotSticky.offsetHeight}px`);
+    new ResizeObserver(sync).observe(rotSticky);
+    sync();
+  }
   $('#rot-enabled').addEventListener('change', (e) => {
     saveRotation({ enabled: e.target.checked });
   });
@@ -3895,9 +3960,9 @@ function bindPeek() {
     if (t.id === 'set-peek') return;
     const hit = e.type === 'click' ? t.closest(PEEK_PICKER) : (t.matches && t.matches(PEEK_INPUT));
     if (!hit || !t.closest(PEEK_SCOPE)) return;
-    // 定时轮换是纯客户端设置（不影响桌面实时效果），调参时窗口保持原样，
-    // 否则调个切换间隔窗口就淡出，反而看不清自己点的哪一项。
-    if (t.closest('#page-rotation')) return;
+    // 定时轮换 / 设置页是纯客户端配置（不影响桌面实时效果），调参时窗口保持原样，
+    // 否则调个切换间隔或性能档位窗口就淡出，反而看不清自己点的哪一项。
+    if (t.closest('#page-rotation') || t.closest('#page-settings')) return;
     peekPulse();
   };
   for (const type of ['input', 'change', 'click']) {

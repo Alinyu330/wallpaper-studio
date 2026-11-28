@@ -632,6 +632,22 @@ function applyWallpaper(wp, params, opts = {}) {
 }
 
 /**
+ * 静态层兜底清理（v1.22.1）：
+ * 从图片/网页切到视频时，静态层要等 mpv 完全遮盖后再清空（避免黑屏闪烁）。
+ * 但过渡一旦失败/被中断，静态层就会一直盖在 mpv 上面 —— 表现为「选了视频壁纸
+ * 但画面还是旧图、像没播放」。这里在应用视频后 2.2 秒无条件再发一次 video 指令
+ * （wallpaper.html 收到即清空静态层），确保 mpv 的画面一定能露出来。
+ */
+function scheduleVideoLayerClear(wp) {
+  setTimeout(() => {
+    if (isQuitting) return;
+    if (!currentWallpaper || currentWallpaper.id !== wp.id) return;
+    if (currentWallpaper.type !== 'video') return;
+    sendToWallpaper({ type: 'video', params: currentParams, rect: desktop.getDesktopRect() });
+  }, 2200);
+}
+
+/**
  * 视频壁纸启动看门狗（v1.22.0）：
  * 引擎内部有起播重试，但「窗口句柄为 0 / 引擎被外部状态卡住」这类情况从引擎
  * 内部看不到。这里在应用后 6 秒检查一次：当前仍是这张视频壁纸、引擎却没在跑，
@@ -697,6 +713,7 @@ function applyWallpaperDirect(wp, params) {
         }
         videoEngine.start(wp.path, wallpaperHwnd, currentParams);
         scheduleVideoWatchdog(wp, 1);
+        scheduleVideoLayerClear(wp);
       };
       setTimeout(() => tryStart(6), 250);
       break;
@@ -722,6 +739,12 @@ function applyWallpaperDirect(wp, params) {
  */
 async function transitionWallpaper(wp, params, prev) {
   clearTimeout(videoApplyWatchdog);
+  // 壁纸窗口句柄尚未就绪（刚重建/显示器变化）时不要走过渡：直接应用会等待句柄，
+  // 否则 mpv 会以 --wid=0 启动 → 进程活着但画面看不见。
+  if (wp.type === 'video' && !wallpaperHwnd) {
+    console.warn('[engine] 壁纸窗口句柄未就绪，跳过过渡直接应用');
+    return applyWallpaperDirect(wp, params);
+  }
   lastApplyAt = Date.now();
   currentWallpaper = wp;
   currentParams = { ...DEFAULT_PARAMS, ...(wp.params || {}), ...(params || {}) };
@@ -749,6 +772,7 @@ async function transitionWallpaper(wp, params, prev) {
       });
     }
     scheduleVideoWatchdog(wp, 1);
+    scheduleVideoLayerClear(wp);
   } else {
     // 切到静态（图片/网页）
     exeWallpaper.stop();
@@ -1259,19 +1283,32 @@ function setupIpc() {
     settings: store.settings,
   }));
 
-  // 导入文件（对话框选择）
+  // 导入文件（对话框选择：单个 / 框选多个）
+  // ★ v1.22.1：Windows 原生对话框不能同时是「文件选择」和「文件夹选择」——
+  //   Electron 文档明确说明同时传 openFile + openDirectory 时只会显示文件夹选择器。
+  //   旧代码正是这样写的，于是「添加壁纸文件」实际只能选文件夹、选不了单张/多张。
+  //   现在拆成两个入口：本接口只选文件（可框选多个），文件夹走 add-folder。
   ipcMain.handle('wallpaper:add-files', async () => {
     const res = await dialog.showOpenDialog(mainWindow, {
-      title: '选择壁纸文件',
-      // openDirectory：允许一次选中整个壁纸文件夹批量入库（含递归扫描）
-      properties: ['openFile', 'openDirectory', 'multiSelections'],
+      title: '选择壁纸文件（可按住 Ctrl / Shift 多选，或框选）',
+      properties: ['openFile', 'multiSelections'],
       filters: DIALOG_FILTERS,
     });
     if (res.canceled || !res.filePaths.length) return [];
     return addFiles(res.filePaths);
   });
 
-  // 导入文件（拖拽路径）
+  // 导入整个文件夹（递归扫描其中的壁纸文件）
+  ipcMain.handle('wallpaper:add-folder', async () => {
+    const res = await dialog.showOpenDialog(mainWindow, {
+      title: '选择壁纸文件夹（会递归扫描其中的图片 / 视频 / 网页 / 程序）',
+      properties: ['openDirectory', 'multiSelections'],
+    });
+    if (res.canceled || !res.filePaths.length) return [];
+    return addFiles(res.filePaths);
+  });
+
+  // 导入文件（拖拽路径：文件、文件夹、多个混合都可以）
   ipcMain.handle('wallpaper:add-paths', (_e, paths) => addFiles(paths));
 
   // 添加网页壁纸
@@ -1380,6 +1417,19 @@ function setupIpc() {
           }
         }
         res.end(JSON.stringify(out, null, 2));
+      } else if (process.env.WP_DEBUG === '1' && req.url.startsWith('/engine')) {
+        // 视频引擎实况（真机测试用）：文件/是否在跑/IPC 就绪/播放进度/前台句柄
+        const eng = videoEngine;
+        res.end(JSON.stringify({
+          current: currentWallpaper ? { id: currentWallpaper.id, name: currentWallpaper.name, type: currentWallpaper.type } : null,
+          file: eng ? eng.file : null,
+          running: !!(eng && eng.isRunning),
+          ipcReady: !!(eng && eng.front && eng.front.ipcReady),
+          timePos: eng && eng.front ? eng.front.lastTimePos : null,
+          childHwnd: eng && eng.front ? (eng.front.childHwnd || 0) : 0,
+          fading: !!(eng && eng.fading),
+          stall: eng ? eng.stallCount : null,
+        }, null, 2));
       } else if (process.env.WP_DEBUG === '1' && req.url.startsWith('/settings')) {
         // WP_DEBUG=1 调试端点：模拟客户端 settings:update 全链路（仅本机回环）
         try {

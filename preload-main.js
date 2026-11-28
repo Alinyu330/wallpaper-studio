@@ -8,6 +8,9 @@ contextBridge.exposeInMainWorld('api', {
   getStore: () => ipcRenderer.invoke('store:get'),
   // 壁纸管理
   addFiles: () => ipcRenderer.invoke('wallpaper:add-files'),
+  // 添加整个文件夹（递归扫描其中的壁纸文件）—— Windows 的原生对话框
+  // 不能同时选文件与文件夹，所以必须与 addFiles 分成两个入口
+  addFolder: () => ipcRenderer.invoke('wallpaper:add-folder'),
   addPaths: (paths) => ipcRenderer.invoke('wallpaper:add-paths', paths),
   addWeb: (url) => ipcRenderer.invoke('wallpaper:add-web', url),
   apply: (id, params) => ipcRenderer.invoke('wallpaper:apply', id, params),

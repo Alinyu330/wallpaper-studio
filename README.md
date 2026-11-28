@@ -6,7 +6,7 @@
 
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
-![Version](https://img.shields.io/badge/version-1.22.0-7c5cff)
+![Version](https://img.shields.io/badge/version-1.23.0-7c5cff)
 
 ## 官网
 
@@ -15,12 +15,12 @@
 
 ## 下载
 
-**最新版 v1.22.0 安装包**（Windows 10 / 11 · x64 · 约 280 MB · 内置全格式解码器 + 精选壁纸 · GPL-3.0 开源并明确禁止闭源商用）：
+**最新版 v1.23.0 安装包**（Windows 10 / 11 · x64 · 约 280 MB · 内置全格式解码器 + 精选壁纸 · GPL-3.0 开源并明确禁止闭源商用）：
 
-> 本版新增：**播放壁纸自带声音**（视频音轨可开关、音量独立调节）、**壁纸库与轮换区筛选排序**（添加时间 / 名称拼音 A→Z / 首字母，搜索框带一键清空）、**工具栏吸顶**（下滑浏览也随时可用）。同时修复：应用内下载完成后**闪退却装不上**、部分情况下**动态壁纸选了不播放**、**软件偶发卡死点击无响应**、**搜索栏偶发打不了字**；调节定时轮换参数时窗口不再变透明。
+> 本版新增：**添加壁纸拆成「文件多选」+「添加文件夹」两个入口**（单张、框选多张、整个文件夹递归导入都可用）、**壁纸调节区左边缘可拖拽调宽**（鼠标靠近出现 ⇔，双击恢复默认）、**定时轮换参数卡吸顶**（下滑看队列也能随时调）。同时继续修复**偶现选择壁纸后不播放**：切换失败会自动完整重启目标壁纸、静态层兜底清理、切换后恢复崩溃自愈；另修复**设置页调参时窗口变透明**的问题。
 
-- 国内加速①：[gh-proxy.com 下载](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe)
-- 国内加速②：[ghfast.top 下载](https://ghfast.top/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe)
+- 国内加速①：[gh-proxy.com 下载](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.23.0/WallpaperStudio-Setup-1.23.0.exe)
+- 国内加速②：[ghfast.top 下载](https://ghfast.top/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.23.0/WallpaperStudio-Setup-1.23.0.exe)
 - GitHub 直连：[Releases 页面](https://github.com/Alinyu330/wallpaper-studio/releases)（含全部历史版本）
 
 > 已安装旧版？客户端「设置 → 检查更新」即可应用内一键更新，无需重新下载安装包。
@@ -91,6 +91,7 @@
 
 | 版本 | 国内加速下载 | GitHub 直连 |
 |---|---|---|
+| v1.23.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.23.0/WallpaperStudio-Setup-1.23.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.23.0/WallpaperStudio-Setup-1.23.0.exe) |
 | v1.22.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe) |
 | v1.21.2 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.2/WallpaperStudio-Setup-1.21.2.exe) |
 | v1.21.1 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.1/WallpaperStudio-Setup-1.21.1.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.21.1/WallpaperStudio-Setup-1.21.1.exe) |
@@ -130,6 +131,28 @@
 | v1.1.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.1.0/WallpaperStudio-Setup-1.1.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.1.0/WallpaperStudio-Setup-1.1.0.exe) |
 
 > 各版本更新内容见下方「新增功能与修复问题」分节与 [官网更新日志](https://wallpaper-studio.pages.dev/#changelog)；更早版本（v1.0.0）见 [Releases 页面](https://github.com/Alinyu330/wallpaper-studio/releases)。
+
+## v1.23.0 播放可靠性、添加壁纸与交互改进
+
+**新增 / 改进**
+
+- **添加壁纸三种方式都可用** —— 之前「添加壁纸文件」把文件和文件夹混在一个对话框里，而 Windows 原生对话框**不能同时选文件和文件夹**（同时传 openFile + openDirectory 时只会显示文件夹选择器），结果单张 / 框选多张都选不了。现在拆成两个入口：「添加壁纸文件」可单选或按住 Ctrl / Shift **框选多张**；「添加文件夹」**递归扫描**整个文件夹（含子目录，跳过隐藏 / 系统 / node_modules 等目录，限深 12 层 / 10000 个）；拖拽文件、文件夹或两者混合依旧可用，重复项自动去重
+- **壁纸调节区可拖拽调宽** —— 鼠标靠近右侧「壁纸调节」左边缘会出现 **⇔** 双向箭头提示，按住左右拖动即可调整区域宽度（240~760px）；双击手柄恢复默认宽度，宽度会记住，下次打开沿用
+- **定时轮换参数卡吸顶** —— 启用开关、切换间隔、切换顺序、轮换范围固定在顶部搜索条下方，下滑查看轮换队列时依旧可以随时点击调节；位置与卡片样式保持原样，不改布局
+- **设置页调参不再变透明** —— 在「设置」页调节性能档位、帧率、缓存等任何参数时，客户端窗口保持原样，不再淡出，避免看不清自己点的哪一项
+
+**修复问题**
+
+- **偶现选择壁纸后无法正常播放** —— 继续深挖出四处根因并修复：① 视频切换过渡失败时旧实现只回滚旧壁纸、不重试新壁纸，表现为「点了没反应」；现在会回滚垫底画面后**完整重启目标壁纸**（带重试预算）。② 切换淡入期间为了避免误触发修复会临时清空前台的崩溃自愈回调，但完成后**没有接回**，导致这一轮之后前台崩溃/僵死无人接管；现已接回。③ 静态图 → 视频时静态层要等 mpv 完全遮盖后才清空，过渡失败/中断会让旧图一直盖在上面（进程在跑但看不见）；现在新画面就绪会补发清理回调，并在应用后 2.2 秒无条件兜底清一次静态层。④ 壁纸窗口句柄未就绪（重建/显示器变化）时不再走过渡，避免 mpv 以 `--wid=0` 起一个看不见的窗口；换壁纸时重置重试预算，坏文件不会连累下一张
+- **窄窗口下工具栏被挤压换行** —— 新增按钮后按内容自动换行，标题、分类、筛选、搜索不再互相覆盖
+
+**测试**
+
+- 真机切换链路 8/8：图片 → 视频 A → 视频 B → 图片 → 再回视频，逐段校验引擎在跑、子窗口存在、播放进度持续推进、切回图片无残留
+- 引擎回归 5/5：过渡失败必重启目标视频、回退节流、淡入完成回调与 `onExit` 接回
+- 入库逻辑 6/6：单文件、多选（过滤不支持格式）、整文件夹递归、深层子目录、文件+文件夹去重、数量上限
+- UI 专项 11/11：拖拽调宽、吸顶参数卡可点击、设置页调参不透明、双添加入口；原有 29 项筛选/声音测试继续全绿
+- 既有回归：设置页 69、动效绘制 70、流动像素 20、组件宿主 15、天气 84、看板 94、城市输入 17、转盘去重 21；真机冒烟 52/52、0 控制台错误
 
 ## v1.22.0 壁纸声音、筛选排序与稳定性修复
 
