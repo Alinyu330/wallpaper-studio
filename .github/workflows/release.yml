@@ -42,7 +42,22 @@ jobs:
         with:
           files: dist/*.exe
           # 中文 Release 正文：新版本信息与安装包链接在前、历史版本与链接在后。
-          # 随 tag 一起提交，CI 在打 tag 时检出该文件并直接采用。
           body_path: .github/release-body.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      # body_path 在部分 action 版本下不生效（Release 正文为 null），这里显式
+      # PATCH 一次，确保客户端「检查更新」读到的更新日志是中文完整说明。
+      - name: Ensure Chinese Release body
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          [ -f .github/release-body.md ] || exit 0
+          REL_ID=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq .id 2>/dev/null) || exit 0
+          [ -n "$REL_ID" ] || exit 0
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${REL_ID}" \
+            -F body=@.github/release-body.md
+          echo "Release body written from .github/release-body.md"

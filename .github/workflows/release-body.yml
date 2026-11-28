@@ -1,0 +1,48 @@
+name: Sync Release Body
+
+# 中文 Release 正文同步：只在正文文件变化时运行，不重新构建安装包。
+# 正文文件 .github/release-body.md 由发版流程维护（新版本信息与安装包链接在前、
+# 历史版本与链接在后）；客户端「检查更新」的功能介绍窗口直接读这段正文。
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/release-body.md'
+      - '.github/workflows/release-body.yml'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: '要更新正文的 Release tag（留空 = 最新 Release）'
+        required: false
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve target release
+        id: target
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="$INPUT_TAG"
+          if [ -z "$TAG" ]; then
+            TAG=$(gh api "repos/${GITHUB_REPOSITORY}/releases/latest" --jq .tag_name)
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: PATCH release body from file
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.target.outputs.tag }}
+        run: |
+          REL_ID=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/${TAG}" --jq .id)
+          gh api -X PATCH "repos/${GITHUB_REPOSITORY}/releases/${REL_ID}" \
+            -F body=@.github/release-body.md
+          echo "Release body written to ${TAG} from .github/release-body.md"
