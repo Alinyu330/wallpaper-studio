@@ -111,6 +111,7 @@
 
     H.onIcons((data) => {
       icons = data.icons || [];
+      if (data.destLabel) document.getElementById('btn-done').textContent = data.destLabel;
       layer.innerHTML = '';
       boxes = [];
       for (const ic of icons) {
@@ -200,6 +201,15 @@
       down = null; dragging = false;
       refreshUI();
     });
+    // 指针被系统/切窗夺走（指针移出窗口、Alt+Tab 等）时收尾，否则下一次按下会带着旧起点误判框选
+    const cancelPointer = () => {
+      if (!down) return;
+      down = null; dragging = false;
+      marquee.style.display = 'none';
+      refreshUI();
+    };
+    document.addEventListener('pointercancel', cancelPointer);
+    window.addEventListener('blur', cancelPointer);
 
     // ---------- 完成 / 取消 ----------
     function done() {

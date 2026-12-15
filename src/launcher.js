@@ -75,6 +75,10 @@ class LauncherHost {
     this.pollTimer = null;
     this.pickerWin = null;    // 桌面图标点选/框选窗口
     this.onChanged = null;    // 配置变化通知（主界面刷新设置页）
+    this.onAdjustState = null;
+    this.onCreateJob = null;
+    this.suppressed = false;  // 收纳夹（新收纳方式）启用时抑制转盘窗口创建/看门狗复活
+    this.collapsed = false;   // 空闲收起为小胶囊（收起时窗口挪到屏幕底部居中，展开时复位）
     this._ipcRegistered = false;
     // 收纳保管目录（快捷方式文件在「桌面 ⇄ 保管目录」之间移动）。
     // v1.12.0 起位于应用根目录的可见文件夹（开发态=项目根，安装态=安装目录），
@@ -347,8 +351,21 @@ class LauncherHost {
     return path.join(this.boxDir, `${base}-${Date.now()}${ext}`);
   }
 
-  /** 在桌面目录中按显示名查找快捷方式文件（.lnk/.url，去扩展名精确匹配） */
+  /**
+   * 在桌面目录中按显示名查找可收纳文件（快捷方式 .lnk/.url + 程序文件 .exe/.bat/.cmd）。
+   * ★ 修复「偶现桌面的快捷方式无法框选 / 拖动收纳」：
+   *   ① 旧实现只匹配 SC_EXTS（.lnk/.url），桌面上的 .exe/.bat/.cmd 用点选/框选或拖拽
+   *      一律 notFound（一键收纳却收得到，行为不一致）；
+   *   ② 显示名可能带扩展名（资源管理器关闭「隐藏已知文件类型的扩展名」时），
+   *      旧实现拿 "QQ.lnk" 去比 "qq" 永远不中；
+   *   ③ 同名前后的空白 / 全半角差异做兼容归一化。
+   * 拖拽路径已改为直接按真实文件处理（见 _boxFiles），不再依赖本函数反查。
+   */
   _findShortcutFile(name) {
+    const raw = String(name || '').trim();
+    if (!raw) return null;
+    const want = raw.toLowerCase();
+    const wantBase = path.basename(raw, path.extname(raw)).toLowerCase();
     const targets = this._desktopDirs();
     const seen = new Set();
     for (const dir of targets) {
@@ -357,9 +374,12 @@ class LauncherHost {
       let files;
       try { files = fs.readdirSync(dir); } catch (_) { continue; }
       const hit = files.find((f) => {
+        if (isJunkName(f)) return false;
         const ext = path.extname(f).toLowerCase();
-        if (!SC_EXTS.includes(ext)) return false;
-        return path.basename(f, ext).toLowerCase() === name.toLowerCase();
+        if (!ALL_BOX_EXTS.includes(ext)) return false;
+        const full = f.toLowerCase();
+        const base = path.basename(f, ext).toLowerCase();
+        return base === want || base === wantBase || full === want;
       });
       if (hit) return { file: path.join(dir, hit), publicDir: dir !== app.getPath('desktop') };
     }
@@ -536,7 +556,7 @@ class LauncherHost {
       next.boxed = remaining;
     }
     this.store.updateSettings({ launcher: next });
-    if (next.enabled && !this.win) {
+    if (next.enabled && !this.win && !this.suppressed) {
       this._createAsync();
     } else if (!next.enabled && this.win) {
       this.destroy();
@@ -609,6 +629,7 @@ class LauncherHost {
       this.rects = [];
       this.interacting = false;
       this.adjusting = false;
+      this.collapsed = false;
       this._stopPolling();
       // 覆盖层销毁（关转盘 / 重建合成带）也要回传退出，否则客户端透视持有者永不释放
       if (wasAdjusting && this.onAdjustState) this.onAdjustState(false);
@@ -643,7 +664,7 @@ class LauncherHost {
    * 全透明首帧一旦被保留，转盘将永久隐身且无法恢复。
    */
   whenSettled(timeoutMs = 3000) {
-    if (!this.cfg.enabled) return Promise.resolve();
+    if (this.suppressed || !this.cfg.enabled) return Promise.resolve();
     const deadline = Date.now() + timeoutMs;
     const waitShown = new Promise((resolve) => {
       const tick = () => {
@@ -671,6 +692,7 @@ class LauncherHost {
    * （Win11 24H2：晚于桌面带建立的覆盖层永久隐身）。
    */
   async _createAsync() {
+    if (this.suppressed) return;
     const job = async () => {
       this.create();
       await this.whenSettled(5000);
@@ -681,6 +703,7 @@ class LauncherHost {
 
   /** 看门狗（主进程 4s 调用）：保活 + 层级校正 */
   watchdog() {
+    if (this.suppressed) return;
     if (!this.cfg.enabled) return;
     this._reassertHidden();
     if (!this.win || this.win.isDestroyed()) {
@@ -719,7 +742,9 @@ class LauncherHost {
     if (!this.hwnd) return;
     const r = desktop.getWindowRectScreen(this.hwnd);
     if (!r) return;
-    if (this.cfg.grid) {
+    if (this.collapsed) {
+      this._placeCollapsedCenter(r.w, r.h);
+    } else if (this.cfg.grid) {
       this._applyGrid(this.cfg.grid);
     } else if (this.cfg.x === null) {
       this._placeDefault(r.w, r.h);
@@ -727,6 +752,49 @@ class LauncherHost {
       const pos = this._clamp(r.x, r.y, r.w, r.h);
       desktop.moveWindowToScreen(this.hwnd, pos.x, pos.y);
     }
+  }
+
+  /**
+   * 空闲收起态的位置同步（渲染页 setCollapsed 时上报）：
+   *  - 收起：窗口挪到主显示器工作区「底部居中」（胶囊在窗口内水平居中、贴底），
+   *    这样无论转盘原本摆在哪，收回的小胶囊都出现在屏幕中间底部；
+   *  - 展开：按配置复位（九宫格 / 自定义坐标 / 默认底部居中）。
+   */
+  setCollapsedState(v) {
+    const on = !!v;
+    if (this.collapsed === on) return;
+    this.collapsed = on;
+    if (!this.win || this.win.isDestroyed() || !this.hwnd) return;
+    const r = desktop.getWindowRectScreen(this.hwnd);
+    if (!r) return;
+    if (on) {
+      this._placeCollapsedCenter(r.w, r.h);
+      return;
+    }
+    const cfg = this.cfg;
+    if (cfg.grid) {
+      this._applyGrid(cfg.grid);
+    } else if (cfg.x !== null && Number.isFinite(cfg.x) && Number.isFinite(cfg.y)) {
+      const pos = this._clamp(cfg.x, cfg.y, r.w, r.h);
+      desktop.moveWindowToScreen(this.hwnd, pos.x, pos.y);
+    } else {
+      this._placeDefault(r.w, r.h);
+    }
+  }
+
+  /** 收起态定位：主显示器工作区底部居中（保持当前窗口尺寸） */
+  _placeCollapsedCenter(w, h) {
+    const primary = screen.getPrimaryDisplay();
+    const sf = primary.scaleFactor || 1;
+    const wa = {
+      x: Math.round(primary.workArea.x * sf),
+      y: Math.round(primary.workArea.y * sf),
+      w: Math.round(primary.workArea.width * sf),
+      h: Math.round(primary.workArea.height * sf),
+    };
+    const x = wa.x + Math.round((wa.w - w) / 2);
+    const y = wa.y + wa.h - h - Math.round(14 * sf);
+    desktop.moveWindowToScreen(this.hwnd, x, y);
   }
 
   // ---------- 配置/图标推送 ----------
@@ -827,7 +895,11 @@ class LauncherHost {
     const h = Math.round(m.h * sf);
     const old = desktop.getWindowRectScreen(this.hwnd);
     if (!old) return;
-    if (this.cfg.x === null) {
+    if (this.collapsed) {
+      // 收起态（小胶囊）：窗口始终收缩到屏幕底部居中，右侧/上侧仅保留胶囊可点击
+      desktop.resizeWindowToScreen(this.hwnd, old.x, old.y, w, h);
+      this._placeCollapsedCenter(w, h);
+    } else if (this.cfg.x === null) {
       if (this.cfg.grid) {
         // 九宫格定位：先按内容尺寸收缩，再重新换算槽位（尺寸变了吸附点跟着变）
         desktop.resizeWindowToScreen(this.hwnd, old.x, old.y, w, h);
@@ -836,8 +908,10 @@ class LauncherHost {
         this._placeDefault(w, h);
       }
     } else {
-      // 已有自定义位置：保持左上角并钳制到虚拟桌面内
-      const pos = this._clamp(old.x, old.y, w, h);
+      // 已有自定义位置：按保存坐标（而非收起态临时位置）钳制到虚拟桌面内
+      const sx = Number.isFinite(this.cfg.x) ? this.cfg.x : old.x;
+      const sy = Number.isFinite(this.cfg.y) ? this.cfg.y : old.y;
+      const pos = this._clamp(sx, sy, w, h);
       desktop.resizeWindowToScreen(this.hwnd, pos.x, pos.y, w, h);
     }
   }
@@ -1000,19 +1074,21 @@ class LauncherHost {
    * 系统图标（回收站/此电脑/主文件夹等命名空间项）拖动不产生文件路径，
    * 用落点反查桌面图标名，走与点选收纳同一条管线。
    */
-  async _dropPaths(filePaths, dropPos) {
+  async _dropPaths(filePaths, dropPos, hwndOverride) {
     const dirs = this._desktopDirs().map((d) => String(d).toLowerCase() + path.sep);
-    const names = [], others = [];
+    const files = [], others = [];
     for (const p of filePaths || []) {
       if (!p) continue;
       const lp = String(p).toLowerCase();
-      if (dirs.some((d) => lp.startsWith(d))) names.push(path.basename(p, path.extname(p)));
+      if (dirs.some((d) => lp.startsWith(d))) files.push(p);
       else others.push(p);
     }
     let added = 0;
-    if (names.length) {
+    if (files.length) {
+      // ★ 拖拽走真实路径：不再转成文件名按显示名反查（显示名≠文件名 / .exe / .bat / .cmd
+      //   拖入旧实现全部 notFound —— 「偶现拖不进」的主因）
       const skipped = { notFound: 0, noPerm: 0 };
-      const { done, shortcuts, boxed, hidden } = await this._boxNames(names, skipped);
+      const { done, shortcuts, boxed, hidden } = await this._boxFiles(files, skipped);
       if (done) {
         this._commitAdds({ shortcuts, boxed, hidden });
         desktop.notifyShellIconRefresh();
@@ -1021,7 +1097,7 @@ class LauncherHost {
     }
     if (others.length) added += await this._ingestPaths(others);
     if ((!filePaths || !filePaths.length) && dropPos) {
-      const iconName = this._iconNameAtDrop(dropPos);
+      const iconName = this._iconNameAtDrop(dropPos, hwndOverride);
       if (iconName) {
         const skipped = { notFound: 0, noPerm: 0 };
         const r = await this._boxNames([iconName], skipped);
@@ -1035,12 +1111,14 @@ class LauncherHost {
     return added;
   }
 
-  /** 窗口内 CSS 坐标 → 屏幕物理坐标 → 命中的桌面图标显示名 */
-  _iconNameAtDrop(dropPos) {
+  /** 窗口内 CSS 坐标 → 屏幕物理坐标 → 命中的桌面图标显示名。
+   *  hwndOverride：收纳夹（新收纳方式）窗口替转盘接收拖放时传它自己的 hwnd。 */
+  _iconNameAtDrop(dropPos, hwndOverride) {
     try {
-      if (!dropPos || !this.hwnd) return null;
+      const hwnd = hwndOverride || this.hwnd;
+      if (!dropPos || !hwnd) return null;
       if (!Number.isFinite(dropPos.x) || !Number.isFinite(dropPos.y)) return null;
-      const r = desktop.getWindowRectScreen(this.hwnd);
+      const r = desktop.getWindowRectScreen(hwnd);
       if (!r) return null;
       const sf = screen.getDisplayNearestPoint({ x: r.x, y: r.y }).scaleFactor || 1;
       const sx = r.x + Math.round(dropPos.x * sf);
@@ -1072,6 +1150,50 @@ class LauncherHost {
     if (!!list[idx].pinned === next) return true;
     list[idx] = { ...list[idx], pinned: next };
     this.applyPatch({ shortcuts: this._orderPinned(list) });
+    return true;
+  }
+
+  /**
+   * 调整常用项（收藏的 App 快捷方式）之间的先后顺序。
+   * 只允许在「已设为常用」的条目之间移动：常用项所占的槽位保持不变（恒在列表前部），
+   * 槽位内的条目按 (from → to) 重排 —— 打开转盘时默认从最前展示，顺序即此顺序。
+   * @param {number} fromIdx 被拖动/上移下移的条目在 shortcuts 中的下标
+   * @param {number} toIdx   目标条目在 shortcuts 中的下标（同为常用项）
+   */
+  movePinned(fromIdx, toIdx) {
+    const cfg = this.cfg;
+    const list = [...(cfg.shortcuts || [])];
+    const from = Number(fromIdx) | 0, to = Number(toIdx) | 0;
+    if (from < 0 || to < 0 || from >= list.length || to >= list.length || from === to) return false;
+    if (!list[from] || !list[from].pinned || !list[to] || !list[to].pinned) return false;
+    const slots = [];
+    const pinned = [];
+    list.forEach((s, i) => { if (s && s.pinned) { slots.push(i); pinned.push(s); } });
+    const fp = pinned.indexOf(list[from]);
+    const tp = pinned.indexOf(list[to]);
+    if (fp < 0 || tp < 0) return false;
+    const [moved] = pinned.splice(fp, 1);
+    pinned.splice(tp, 0, moved);
+    slots.forEach((slot, k) => { list[slot] = pinned[k]; });
+    this.applyPatch({ shortcuts: list });
+    console.log(`[launcher] 常用项排序: ${moved.name} → 第 ${tp + 1} 位`);
+    return true;
+  }
+
+  /** 收纳夹拖动自定义排序：按完整下标新顺序重排 shortcuts（持久化到配置） */
+  reorderShortcuts(order) {
+    const cfg = this.cfg;
+    const list = [...(cfg.shortcuts || [])];
+    if (!Array.isArray(order) || order.length !== list.length) return false;
+    const seen = new Set();
+    const next = [];
+    for (const raw of order) {
+      const i = Number(raw) | 0;
+      if (i < 0 || i >= list.length || seen.has(i)) return false;
+      seen.add(i);
+      next.push(list[i]);
+    }
+    this.applyPatch({ shortcuts: next });
     return true;
   }
 
@@ -1187,16 +1309,23 @@ class LauncherHost {
 
   // ---------- 点选/框选收纳（picker） ----------
 
-  /** 打开桌面图标选择器（点选/框选），返回 {ok, error?} */
-  openPicker() {
-    const icons = desktop.getDesktopIcons();
+  /** 打开桌面图标选择器（点选/框选），返回 {ok, error?}。
+   *  ★ 偶现「无法框选 / 点选」的两处修复：
+   *   ① 资源管理器重启 / 繁忙时首次枚举可能返回 null → 短暂重试几次再报错；
+   *   ② 多显示器不同缩放时，旧实现把全部图标按主屏 dpr 缩放，副屏图标位置整体偏移，
+   *      框选/点选落不到图标上 → 改为逐图标走 screenToDipPoint 换算成窗口内 CSS 坐标。 */
+  async openPicker() {
+    let icons = desktop.getDesktopIcons();
+    for (let attempt = 0; (!icons || !icons.length) && attempt < 4; attempt++) {
+      await new Promise((r) => setTimeout(r, 150));
+      icons = desktop.getDesktopIcons();
+    }
     if (!icons || !icons.length) {
       return { ok: false, error: '未能读取桌面图标（资源管理器可能正在重启，请稍后再试）' };
     }
     if (this.pickerWin && !this.pickerWin.isDestroyed()) {
       this.pickerWin.close();
     }
-    const vd = desktop.getDesktopRect();
     const displays = screen.getAllDisplays();
     let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity;
     for (const d of displays) {
@@ -1228,14 +1357,24 @@ class LauncherHost {
       this.pickerWin.focus();
       // ★ 不再挂入 Progman（Win11 24H2 呈现冻结）：选择器是模态拾取 UI，
       // 保持普通顶层窗口（可聚焦、正常呈现），用完即关。
-      const dpr = screen.getPrimaryDisplay().scaleFactor || 1;
-      // 物理坐标 → 窗口 CSS 坐标（窗口铺满虚拟桌面，起点即虚拟桌面原点）
-      this.pickerWin.webContents.send('picker:icons', {
-        icons: icons.map(ic => ({
+      const wb = this.pickerWin.getBounds();
+      const toDip = (p) => {
+        try { return screen.screenToDipPoint ? screen.screenToDipPoint(p) : p; } catch (_) { return p; }
+      };
+      // 物理屏幕坐标 → 窗口内 CSS 坐标（全局 DIP 坐标 - 窗口 DIP 原点；逐图标换算兼容混合 DPI）
+      const mapped = icons.map((ic) => {
+        const tl = toDip({ x: ic.x, y: ic.y });
+        const br = toDip({ x: ic.x + ic.w, y: ic.y + ic.h });
+        return {
           name: ic.name,
-          x: (ic.x - vd.x) / dpr, y: (ic.y - vd.y) / dpr,
-          w: ic.w / dpr, h: ic.h / dpr,
-        })),
+          x: tl.x - wb.x, y: tl.y - wb.y,
+          w: Math.max(8, br.x - tl.x), h: Math.max(8, br.y - tl.y),
+        };
+      });
+      const folderMode = !!(this.store.settings.folder && this.store.settings.folder.enabled);
+      this.pickerWin.webContents.send('picker:icons', {
+        icons: mapped,
+        destLabel: folderMode ? '收纳到收纳夹' : '收纳到转盘',
       });
       console.log(`[launcher] 桌面图标选择器已打开（${icons.length} 个图标）`);
     });
@@ -1271,39 +1410,55 @@ class LauncherHost {
     return { ok: true, boxed: done, skipped: skipped.notFound + skipped.noPerm };
   }
 
+  /** 一批收纳的共享上下文（按显示名 / 按真实路径两条入口共用） */
+  _boxCtx(cfg, skipped) {
+    const ctx = {
+      skipped,
+      shortcuts: [],   // 本批新增的转盘条目
+      boxed: [],       // 本批新增的收纳记录（可恢复到 originPath）
+      hidden: [],      // 本批新增的隐藏记录
+      // 本批身份索引：同目标的重复副本（含本批内先收到的）一律吸收，不再追加条目
+      idIdx: this._identityIndex(cfg.shortcuts),
+      // 资源管理器开了「显示隐藏的文件」或「显示受保护的操作系统文件」时，
+      // 隐藏属性（HIDDEN|SYSTEM）藏不住图标 → 退回移动收纳
+      hideMode: cfg.collectMode === 'hide' && !desktop.explorerHidingUnusable(),
+      // 去重基准 = 现有配置 ∪ 本批已收集（同一批里重名图标只收一次）
+      existPaths: new Set([...cfg.shortcuts.map(s => s.path), ...cfg.boxed.map(b => b.boxPath)]),
+      existIds: new Set(cfg.shortcuts.map(s => s.sysId).filter(Boolean)),
+      done: 0,
+    };
+    if (cfg.collectMode === 'hide' && !ctx.hideMode) {
+      console.warn('[launcher] 资源管理器开启了「显示隐藏的文件 / 受保护的操作系统文件」，隐藏属性无法让图标消失 → 本次按「移动到收纳目录」收纳');
+    }
+    return ctx;
+  }
+
+  /** 收纳一个系统特殊项（回收站/控制面板/网络/此电脑）：注册表隐藏 + 虚拟条目 */
+  _boxSystem(sys, ctx) {
+    if (ctx.existIds.has(sys.id)) return;
+    if (desktop.setSystemIconHidden(sys.id, true)) {
+      ctx.hidden.push({ name: sys.name, sysId: sys.id, clsid: sys.clsid, mode: 'registry' });
+      ctx.shortcuts.push({ name: sys.name, path: `shell:${sys.id}`, type: 'system', sysId: sys.id, launch: sys.launch, clsid: sys.clsid });
+      ctx.existIds.add(sys.id);
+      ctx.done++;
+    } else {
+      ctx.skipped.noPerm++;
+    }
+  }
+
   /**
-   * 按显示名收纳一批桌面快捷方式（点选确认 / 拖拽 / 一键全收共用）：
-   * 非快捷方式（系统图标/文件夹）与公共桌面项自动跳过。
-   * 每个文件让出一次事件循环 —— 一键全收几十个快捷方式时主界面不冻结。
+   * 按显示名收纳一批桌面图标（点选/框选确认、拖入无路径的系统图标）。
+   * 非快捷方式（文件夹等）与公共桌面项自动跳过；每个文件让出一次事件循环。
    * @param {string[]} names 桌面图标显示名
    * @param {{notFound:number,noPerm:number}} skipped 跳过计数（就地累加）
    * @returns {Promise<{done:number, shortcuts:Array, boxed:Array, hidden:Array}>}
-   *          done = 实收数；三个数组是**本批新增项**（不是完整列表），
-   *          调用方必须交给 _commitAdds 合并落库，不能整体覆盖写回。
    */
   async _boxNames(names, skipped) {
-    const cfg = this.cfg;
-    const shortcuts = [];   // 本批新增的转盘条目
-    const boxed = [];       // 本批新增的收纳记录（可恢复到 originPath）
-    const hidden = [];      // 本批新增的隐藏记录
-    // 本批身份索引：同目标的重复副本（含本批内先收到的）一律吸收，不再追加条目
-    const idIdx = this._identityIndex(cfg.shortcuts);
-    // 资源管理器开了「显示隐藏的文件」或「显示受保护的操作系统文件」时，
-    // 隐藏属性（HIDDEN|SYSTEM）藏不住图标 → 退回移动收纳
-    let hideMode = cfg.collectMode === 'hide' && !desktop.explorerHidingUnusable();
-    if (cfg.collectMode === 'hide' && !hideMode) {
-      console.warn('[launcher] 资源管理器开启了「显示隐藏的文件 / 受保护的操作系统文件」，隐藏属性无法让图标消失 → 本次按「移动到收纳目录」收纳');
-    }
-    // 去重基准 = 现有配置 ∪ 本批已收集（同一批里重名图标只收一次）
-    const existPaths = new Set([...cfg.shortcuts.map(s => s.path), ...cfg.boxed.map(b => b.boxPath)]);
-    const existIds = new Set(cfg.shortcuts.map(s => s.sysId).filter(Boolean));
-    let done = 0;
+    const ctx = this._boxCtx(this.cfg, skipped);
     for (const name of names) {
       await new Promise((r) => setImmediate(r));
-      // ① 系统特殊项（回收站/控制面板/网络/此电脑）：无实体文件可移动，
-      //    显示名/别名命中即按虚拟项收纳（修复"系统图标点选收纳失败"）。
-      //    「用户的文件」图标显示名可能是账户名，动态补一条别名。
-      //    ★ 系统项恒走「隐藏到壁纸后」：注册表原生开关，恢复即在原位。
+      // 系统特殊项：无实体文件可移动，显示名/别名命中即按虚拟项收纳。
+      // 「用户的文件」图标显示名可能是账户名，动态补一条别名。
       const key = String(name).trim().toLowerCase();
       const homeName = path.basename(app.getPath('home') || '').toLowerCase();
       const sys = SYSTEM_ITEMS.find((it) =>
@@ -1311,82 +1466,108 @@ class LauncherHost {
         || (homeName && key === homeName
           ? SYSTEM_ITEMS.find((it) => it.id === 'userfiles')
           : null);
-      if (sys) {
-        if (!existIds.has(sys.id)) {
-          if (desktop.setSystemIconHidden(sys.id, true)) {
-            hidden.push({ name: sys.name, sysId: sys.id, clsid: sys.clsid, mode: 'registry' });
-            shortcuts.push({ name: sys.name, path: `shell:${sys.id}`, type: 'system', sysId: sys.id, launch: sys.launch, clsid: sys.clsid });
-            existIds.add(sys.id);
-            done++;
-          } else {
-            skipped.noPerm++;
-          }
-        }
-        continue;
-      }
+      if (sys) { this._boxSystem(sys, ctx); continue; }
       const found = this._findShortcutFile(name);
       if (!found) { skipped.notFound++; continue; }  // 文件夹等非快捷方式
-      if (found.publicDir) {
-        console.warn(`[launcher] 跳过公共桌面项（需管理员）: ${name} @ ${found.file}`);
-        skipped.noPerm++;
-        continue;
-      }
-      // ★ v1.21.1：同一快捷方式的重复副本（更新后安装器重建 / 二次收纳 / 同一
-      //   App 在用户桌面与公共桌面各一份）→ 吸收掉，不新增条目（详见 _absorbDuplicate）
-      const dup = this._absorbDuplicate(idIdx, found.file, skipped);
-      if (dup.absorbed) {
-        if (dup.boxed) boxed.push(dup.boxed);
-        done++;
-        continue;
-      }
-      if (hideMode) {
-        // 原地隐藏：加 HIDDEN|SYSTEM（只加 HIDDEN 视图不重排，见 desktop.js 注释）。
-        // ★ 仍要回读校验：这台机能成，别的机器（资源管理器设置不同、Win10 视图实现不同）
-        //   不保证 —— 试一次没真消失就撤销属性并把整批降级为「移动到收纳目录」，
-        //   绝不让用户看到「图标还在、却被记成已收纳」的假成功。
-        const ic = (desktop.getDesktopIcons() || []).find((x) => x.name === name);
+      await this._boxOneFound(String(name).trim(), found, ctx);
+    }
+    return { done: ctx.done, shortcuts: ctx.shortcuts, boxed: ctx.boxed, hidden: ctx.hidden };
+  }
+
+  /**
+   * 按真实文件路径收纳一批桌面上的快捷方式/程序文件（拖拽收纳直接走这里）。
+   * ★ 修复「偶现桌面快捷方式无法拖动收纳」：旧实现把拖入路径转成文件名再按显示名
+   *   反查文件，一旦显示名与文件名不一致（改名 / desktop.ini 本地化 / OneDrive 重定向 /
+   *   公共桌面副本）就 notFound；拖入 .exe/.bat/.cmd 更是必失败。现在直接收真实路径。
+   * @param {string[]} files 绝对路径（来自桌面目录）
+   * @returns {Promise<{done:number, shortcuts:Array, boxed:Array, hidden:Array}>}
+   */
+  async _boxFiles(files, skipped) {
+    const ctx = this._boxCtx(this.cfg, skipped);
+    const publicDir = this._publicDesktop().toLowerCase();
+    for (const file of files) {
+      await new Promise((r) => setImmediate(r));
+      if (!file || isJunkName(file)) continue;
+      const ext = path.extname(file).toLowerCase();
+      if (!ALL_BOX_EXTS.includes(ext)) { skipped.notFound++; continue; }
+      if (!fs.existsSync(file)) { skipped.notFound++; continue; }
+      const name = path.basename(file, ext);
+      const found = { file, publicDir: path.dirname(file).toLowerCase() === publicDir };
+      await this._boxOneFound(name, found, ctx);
+    }
+    return { done: ctx.done, shortcuts: ctx.shortcuts, boxed: ctx.boxed, hidden: ctx.hidden };
+  }
+
+  /** 收纳一个已定位到的桌面文件（显示名入口与路径入口共用） */
+  async _boxOneFound(name, found, ctx) {
+    const { skipped } = ctx;
+    if (found.publicDir) {
+      console.warn(`[launcher] 跳过公共桌面项（需管理员）: ${name} @ ${found.file}`);
+      skipped.noPerm++;
+      return;
+    }
+    // ★ v1.21.1：同一快捷方式的重复副本（更新后安装器重建 / 二次收纳 / 同一
+    //   App 在用户桌面与公共桌面各一份）→ 吸收掉，不新增条目（详见 _absorbDuplicate）
+    const dup = this._absorbDuplicate(ctx.idIdx, found.file, skipped);
+    if (dup.absorbed) {
+      if (dup.boxed) ctx.boxed.push(dup.boxed);
+      ctx.done++;
+      return;
+    }
+    if (ctx.hideMode) {
+      // 原地隐藏：加 HIDDEN|SYSTEM（只加 HIDDEN 视图不重排，见 desktop.js 注释）。
+      // 回读校验：没真消失就撤销属性并把整批降级为「移动到收纳目录」。
+      const iconsBefore = desktop.getDesktopIcons() || [];
+      const base = path.basename(found.file, path.extname(found.file));
+      const ic = iconsBefore.find((x) => x.name === name)
+        || iconsBefore.find((x) => x.name.toLowerCase() === base.toLowerCase());
+      if (!ic) {
+        // 列表里找不到这个文件对应的图标（显示名完全不同）→ 无法核验隐藏结果，走移动收纳
+        ctx.hideMode = false;
+      } else {
+        const iconName = ic.name;
         let gone = false;
         if (desktop.setFileHiddenAttr(found.file, true)) {
           desktop.notifyShellIconRefresh([found.file]);
           for (let t = 0; t < 1600 && !gone; t += 200) {
             await new Promise((r) => setTimeout(r, 200));
-            gone = !(desktop.getDesktopIcons() || []).some((x) => x.name === name);
+            gone = !(desktop.getDesktopIcons() || []).some((x) => x.name === iconName);
           }
         }
         if (gone) {
           const ext = path.extname(found.file).toLowerCase();
-          const entry = { name, path: found.file, type: APP_EXTS.includes(ext) ? 'app' : 'shortcut' };
-          if (!existPaths.has(found.file)) {
-            shortcuts.push(entry);
-            existPaths.add(found.file);
+          const entryName = iconName || name;
+          const entry = { name: entryName, path: found.file, type: APP_EXTS.includes(ext) ? 'app' : 'shortcut' };
+          if (!ctx.existPaths.has(found.file)) {
+            ctx.shortcuts.push(entry);
+            ctx.existPaths.add(found.file);
           }
-          this._indexAdd(idIdx, found.file, entry);
-          hidden.push({ name, path: found.file, x: ic ? ic.x : null, y: ic ? ic.y : null, mode: 'attr' });
-          done++;
-          continue;
+          this._indexAdd(ctx.idIdx, found.file, entry);
+          ctx.hidden.push({ name: entryName, path: found.file, x: ic.x, y: ic.y, mode: 'attr' });
+          ctx.done++;
+          return;
         }
         desktop.setFileHiddenAttr(found.file, false);
-        hideMode = false;
+        ctx.hideMode = false;
         console.warn('[launcher] 桌面视图未响应隐藏属性（多为资源管理器「显示隐藏/受保护文件」设置所致）→ 本次及后续按「移动到收纳目录」收纳');
       }
-      const boxPath = this._boxPathFor(path.basename(found.file));
-      if (!this._moveFile(found.file, boxPath)) {
-        console.warn(`[launcher] 移动失败: ${found.file} → ${boxPath}`);
-        skipped.noPerm++;
-        continue;
-      }
-      const ext = path.extname(boxPath).toLowerCase();
-      // 与 _addShortcuts 同一规则补 type，否则收纳来的条目缺字段走错分支
-      const entry = { name, path: boxPath, type: APP_EXTS.includes(ext) ? 'app' : 'shortcut' };
-      if (!existPaths.has(boxPath)) {
-        shortcuts.push(entry);
-        existPaths.add(boxPath);
-      }
-      this._indexAdd(idIdx, boxPath, entry);
-      boxed.push({ name, originPath: found.file, boxPath });
-      done++;
     }
-    return { done, shortcuts, boxed, hidden };
+    const boxPath = this._boxPathFor(path.basename(found.file));
+    if (!this._moveFile(found.file, boxPath)) {
+      console.warn(`[launcher] 移动失败: ${found.file} → ${boxPath}`);
+      skipped.noPerm++;
+      return;
+    }
+    const ext = path.extname(boxPath).toLowerCase();
+    // 与 _addShortcuts 同一规则补 type，否则收纳来的条目缺字段走错分支
+    const entry = { name, path: boxPath, type: APP_EXTS.includes(ext) ? 'app' : 'shortcut' };
+    if (!ctx.existPaths.has(boxPath)) {
+      ctx.shortcuts.push(entry);
+      ctx.existPaths.add(boxPath);
+    }
+    this._indexAdd(ctx.idIdx, boxPath, entry);
+    ctx.boxed.push({ name, originPath: found.file, boxPath });
+    ctx.done++;
   }
 
   /** 恢复一条隐藏项（attr = 去隐藏属性并写回坐标；registry = 删注册表值） */
@@ -1641,6 +1822,29 @@ class LauncherHost {
     });
   }
 
+  /** 全部恢复到桌面（转盘 / 收纳夹共用）：恢复成功的清出转盘，失败项保留记录可重试 */
+  restoreAll() {
+    const cfg = this.cfg;
+    const { restored, failed, orphans, remaining } = this._restoreAllBoxed();
+    // 恢复成功的清出转盘；失败项保留记录（文件仍在保管目录，可再次恢复）
+    // ★ 用 boxed 的 boxPath 全集过滤：恢复成功的项（含从桌面收纳的）应移除，
+    //   失败项(remaining)保留。否则 remaining 为空时 filter 恒真，shortcuts 残留
+    //   指向已移回桌面的文件 → 转盘显示"幽灵"空白图标。
+    const failedSet = new Set(remaining.map(b => b.boxPath));
+    const hiddenRemaining = this._restoreAllHidden();
+    const hiddenFailed = new Set(hiddenRemaining.map(h => h.name));
+    const restoredHidden = new Set((cfg.hidden || [])
+      .filter((h) => !hiddenFailed.has(h.name)).map((h) => h.name));
+    this.applyPatch({
+      shortcuts: (cfg.shortcuts || []).filter(s =>
+        (!cfg.boxed.some(b => b.boxPath === s.path) || failedSet.has(s.path))
+        && (!restoredHidden.has(s.name) || hiddenFailed.has(s.name))),
+      boxed: remaining,
+      hidden: hiddenRemaining,
+    });
+    return { ok: true, restored, failed, orphans };
+  }
+
   // ---------- IPC ----------
 
   _registerIpc() {
@@ -1649,6 +1853,7 @@ class LauncherHost {
 
     ipcMain.on('launcher:ready', () => this.pushConfig());
     ipcMain.on('launcher:metrics', (_e, m) => this._applyMetrics(m));
+    ipcMain.on('launcher:collapsed', (_e, v) => this.setCollapsedState(v));
     ipcMain.on('launcher:report-rects', (_e, rects) => {
       this.rects = Array.isArray(rects) ? rects : [];
     });
@@ -1682,27 +1887,11 @@ class LauncherHost {
       const ok = this.setPinned(Number(idx) | 0, !!on);
       return { ok };
     });
-    ipcMain.handle('launcher:restore-all', () => {
-      const cfg = this.cfg;
-      const { restored, failed, orphans, remaining } = this._restoreAllBoxed();
-      // 恢复成功的清出转盘；失败项保留记录（文件仍在保管目录，可再次恢复）
-      // ★ 用 boxed 的 boxPath 全集过滤：恢复成功的项（含从桌面收纳的）应移除，
-      //   失败项(remaining)保留。否则 remaining 为空时 filter 恒真，shortcuts 残留
-      //   指向已移回桌面的文件 → 转盘显示"幽灵"空白图标。
-      const failedSet = new Set(remaining.map(b => b.boxPath));
-      const hiddenRemaining = this._restoreAllHidden();
-      const hiddenFailed = new Set(hiddenRemaining.map(h => h.name));
-      const restoredHidden = new Set((cfg.hidden || [])
-        .filter((h) => !hiddenFailed.has(h.name)).map((h) => h.name));
-      this.applyPatch({
-        shortcuts: (cfg.shortcuts || []).filter(s =>
-          (!cfg.boxed.some(b => b.boxPath === s.path) || failedSet.has(s.path))
-          && (!restoredHidden.has(s.name) || hiddenFailed.has(s.name))),
-        boxed: remaining,
-        hidden: hiddenRemaining,
-      });
-      return { ok: true, restored, failed, orphans };
+    ipcMain.handle('launcher:move-pinned', (_e, { from, to } = {}) => {
+      const ok = this.movePinned(Number(from) | 0, Number(to) | 0);
+      return { ok };
     });
+    ipcMain.handle('launcher:restore-all', () => this.restoreAll());
     ipcMain.handle('launcher:get', async () => {
       const cfg = this.cfg;
       const boxSet = new Set((cfg.boxed || []).map(b => b.boxPath));

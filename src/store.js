@@ -59,6 +59,12 @@ const DEFAULT_CONFIG = {
       autoIdle: true,          // 空闲自动转半透明毛玻璃
       items: [],               // [{name, path, type:'file'|'folder', originPath?, boxPath?}]
     },
+    folder: {                   // 新收纳方式：一体化「收纳夹」（快捷方式 + 文件两个功能区）
+      enabled: false,           // 关闭 = 使用原有转盘 / 文件收纳区（默认）；开启 = 改用收纳夹窗口
+      sortShortcuts: 'name',    // 快捷方式排序：name 首字母 A→Z（默认）/ nameDesc Z→A / pinned 常用优先 / recent 最近添加 / manual 自定义拖动
+      sortFiles: 'kind',        // 文件排序：kind 类型分类 / name 名称 / mtime 时间 / manual 手动
+      autoCollapse: true,       // 面板空闲后收回为桌面小图标
+    },
     performance: {
       fullscreenPause: true,    // 性能：全屏应用时自动暂停视频壁纸
       batteryPause: true,       // 性能：电池供电时自动暂停视频壁纸
@@ -193,6 +199,10 @@ class Store {
             ...DEFAULT_CONFIG.settings.filebox,
             ...((raw.settings || {}).filebox || {}),
             items: (((raw.settings || {}).filebox || {}).items) || [],
+          },
+          folder: {
+            ...DEFAULT_CONFIG.settings.folder,
+            ...((raw.settings || {}).folder || {}),
           },
           performance: { ...DEFAULT_CONFIG.settings.performance, ...((raw.settings || {}).performance || {}) },
           // v1.17.1 移除「保持透视」：合并旧配置时丢弃残留的 locked 字段

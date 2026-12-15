@@ -63,6 +63,7 @@ class FileBoxHost {
     this.onChanged = null;
     this.onAdjustState = null;
     this.onCreateJob = null;
+    this.suppressed = false;  // 收纳夹（新收纳方式）启用时抑制文件收纳区窗口创建/看门狗复活
     this._ipcRegistered = false;
     // 文件保管目录（普通文件收纳后移入此处，文件夹仅登记路径不移动）。
     // v1.12.0 起位于应用根目录的可见文件夹（开发态=项目根，安装态=安装目录），
@@ -228,7 +229,7 @@ class FileBoxHost {
       next.items = next.items.filter((it) => !!it.boxPath && failedSet.has(it.boxPath));
     }
     this.store.updateSettings({ filebox: next });
-    if (next.enabled && !this.win) {
+    if (next.enabled && !this.win && !this.suppressed) {
       this._createAsync();
     } else if (!next.enabled && this.win) {
       this.destroy();
@@ -320,7 +321,7 @@ class FileBoxHost {
   }
 
   whenSettled(timeoutMs = 3000) {
-    if (!this.cfg.enabled) return Promise.resolve();
+    if (this.suppressed || !this.cfg.enabled) return Promise.resolve();
     const deadline = Date.now() + timeoutMs;
     const waitShown = new Promise((resolve) => {
       const tick = () => {
@@ -343,6 +344,7 @@ class FileBoxHost {
   }
 
   async _createAsync() {
+    if (this.suppressed) return;
     const job = async () => {
       this.create();
       await this.whenSettled(5000);
@@ -352,6 +354,7 @@ class FileBoxHost {
   }
 
   watchdog() {
+    if (this.suppressed) return;
     if (!this.cfg.enabled) return;
     if (!this.win || this.win.isDestroyed()) {
       this._createAsync();
@@ -731,6 +734,32 @@ class FileBoxHost {
     });
   }
 
+  /** 全部恢复到桌面（文件收纳区 / 收纳夹共用） */
+  restoreAll() {
+    const { restored, failed, orphans, remaining } = this._restoreAll();
+    const failedSet = new Set(remaining.map((b) => b.boxPath));
+    this.applyPatch({
+      items: (this.cfg.items || []).filter((it) => !!it.boxPath && failedSet.has(it.boxPath)),
+    });
+    return { ok: true, restored, failed, orphans };
+  }
+
+  /** 收纳夹拖动自定义排序：按完整下标新顺序重排 items（持久化到配置） */
+  reorderItems(order) {
+    const items = [...(this.cfg.items || [])];
+    if (!Array.isArray(order) || order.length !== items.length) return false;
+    const seen = new Set();
+    const next = [];
+    for (const raw of order) {
+      const i = Number(raw) | 0;
+      if (i < 0 || i >= items.length || seen.has(i)) return false;
+      seen.add(i);
+      next.push(items[i]);
+    }
+    this.applyPatch({ items: next });
+    return true;
+  }
+
   // ---------- IPC ----------
 
   _registerIpc() {
@@ -762,14 +791,7 @@ class FileBoxHost {
       this._removeAt(idx);
       return { ok: true };
     });
-    ipcMain.handle('filebox:restore-all', () => {
-      const { restored, failed, orphans, remaining } = this._restoreAll();
-      const failedSet = new Set(remaining.map((b) => b.boxPath));
-      this.applyPatch({
-        items: (this.cfg.items || []).filter((it) => !!it.boxPath && failedSet.has(it.boxPath)),
-      });
-      return { ok: true, restored, failed, orphans };
-    });
+    ipcMain.handle('filebox:restore-all', () => this.restoreAll());
     ipcMain.handle('filebox:get', async () => {
       const cfg = this.cfg;
       const items = [];

@@ -167,6 +167,7 @@ async function init() {
   renderWidgetsSettings();
   renderSites();
   renderSettingsPage();
+  await loadFolderCfg();
   renderLauncherSettings();
   renderFileboxSettings();
   renderAudioVizSettings();
@@ -285,6 +286,11 @@ async function init() {
     fbAdjusting = !!on;
     setAdjustBtnUi('#btn-fb-adjust', '#fb-adjust-hint', fbAdjusting, '收纳区');
     if (!on) renderFileboxSettings();
+  });
+  // 新收纳方式（一体化收纳夹）开关变化 → 同步两处总控卡片
+  window.api.on('folder:changed', (cfg) => {
+    if (cfg) folderCfg = cfg;
+    syncFolderModeUi();
   });
 }
 
@@ -2710,6 +2716,7 @@ async function renderLauncherSettings() {
   $('#lc-edgefade').checked = !!lc.edgeFade;
   $('#lc-mirror').checked = lc.mirror !== false;
   syncLcGrid();
+  syncFolderModeUi();
 
   renderLcList();
 }
@@ -2730,9 +2737,12 @@ const lcSignature = (all) =>
   all.map((s) => `${s.name}|${s.path}|${s.type || ''}|${s.sysId || ''}|${s.pinned ? 1 : 0}|${s.boxed ? 1 : 0}`).join('#');
 
 /** 构建全量行（含 data-i = 在 shortcuts 中的原始下标）；不做任何过滤 */
+let lcDragFrom = -1;
 function buildLcRows(all) {
   const list = $('#lc-list');
   list.innerHTML = '';
+  // 常用项（收藏的 App 快捷方式）在原数组中的下标序列：仅它们之间支持排序
+  const pinnedIdx = all.map((s, i) => (s && s.pinned ? i : -1)).filter((i) => i >= 0);
   all.forEach((s, i) => {
     const item = document.createElement('div');
     item.className = 'lc-item';
@@ -2765,7 +2775,7 @@ function buildLcRows(all) {
       const tag = document.createElement('span');
       tag.className = 'lc-pinned-tag';
       tag.textContent = '常用';
-      tag.title = '开机/重启后打开转盘时优先显示在最前';
+      tag.title = '打开转盘时优先显示在最前；可拖动或点 ↑ ↓ 调整常用项之间的顺序';
       name.appendChild(tag);
     }
     // ★ 点击时按 data-i 取「当前」条目，不闭包捕获渲染时的 s：
@@ -2802,6 +2812,70 @@ function buildLcRows(all) {
         } finally { star.disabled = false; }
       });
       item.append(star);
+    }
+    // ★ 常用项排序：上移 / 下移 + 拖动（仅常用项之间可排序；顺序落盘到 shortcuts 数组）
+    if (s.pinned) {
+      const pos = pinnedIdx.indexOf(i);
+      const wrap = document.createElement('span');
+      wrap.className = 'lc-reorder';
+      const handle = document.createElement('span');
+      handle.className = 'lc-drag-handle';
+      handle.textContent = '⋮⋮';
+      handle.title = '按住拖动调整常用顺序';
+      const up = document.createElement('button');
+      up.className = 'icon-btn';
+      up.innerHTML = '↑';
+      up.title = '常用项上移';
+      up.disabled = pos <= 0;
+      const down = document.createElement('button');
+      down.className = 'icon-btn';
+      down.innerHTML = '↓';
+      down.title = '常用项下移';
+      down.disabled = pos < 0 || pos >= pinnedIdx.length - 1;
+      const move = async (target) => {
+        if (target == null || target < 0 || target === i) return;
+        up.disabled = true; down.disabled = true;
+        await window.api.moveLauncherPinned(i, target);
+        await renderLauncherSettings();
+      };
+      up.addEventListener('click', (e) => { e.stopPropagation(); move(pinnedIdx[pos - 1]); });
+      down.addEventListener('click', (e) => { e.stopPropagation(); move(pinnedIdx[pos + 1]); });
+      wrap.append(handle, up, down);
+      item.append(wrap);
+      // 拖动排序：把一行拖到另一条常用项上松手即换位
+      item.draggable = true;
+      item.addEventListener('dragstart', (e) => {
+        if (!s.pinned) return;
+        lcDragFrom = i;
+        try {
+          e.dataTransfer.effectAllowed = 'move';
+          e.dataTransfer.setData('text/plain', String(i));
+        } catch (_) {}
+        item.classList.add('dragging');
+      });
+      item.addEventListener('dragend', () => { lcDragFrom = -1; item.classList.remove('dragging'); });
+      item.addEventListener('dragover', (e) => {
+        if (lcDragFrom < 0 || lcDragFrom === i) return;
+        const from = all[lcDragFrom];
+        if (!from || !from.pinned) return;
+        e.preventDefault();
+        try { e.dataTransfer.dropEffect = 'move'; } catch (_) {}
+        item.classList.add('drag-over');
+      });
+      item.addEventListener('dragleave', () => item.classList.remove('drag-over'));
+      item.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        item.classList.remove('drag-over');
+        let from = lcDragFrom;
+        try {
+          const raw = e.dataTransfer.getData('text/plain');
+          if (raw !== '') from = parseInt(raw, 10);
+        } catch (_) {}
+        if (!Number.isFinite(from) || from === i || !all[from] || !all[from].pinned || !s.pinned) return;
+        lcDragFrom = -1;
+        await window.api.moveLauncherPinned(from, i);
+        await renderLauncherSettings();
+      });
     }
     item.append(del);
     list.appendChild(item);
@@ -3027,6 +3101,37 @@ function bindLauncherSettings() {
 // ---------- 桌面文件收纳区 ----------
 let fileboxCfg = null;
 
+// ---------- 新收纳方式：一体化收纳夹（快捷方式 + 文件）总控 ----------
+let folderCfg = null;
+function syncFolderModeUi() {
+  const on = !!(folderCfg && folderCfg.enabled);
+  $$('.folder-enabled-toggle').forEach((el) => { el.checked = on; });
+  const la = !!(launcherCfg && launcherCfg.enabled);
+  const fb = !!(fileboxCfg && fileboxCfg.enabled);
+  $$('.folder-mode-hint').forEach((el) => {
+    el.textContent = on
+      ? `已启用一体化收纳夹：${la ? '快捷方式收纳区已开启' : '快捷方式收纳区未开启'} · ${fb ? '文件收纳区已开启' : '文件收纳区未开启'}（两个功能的总开关仍在各自页面上方；收纳夹只在至少开启一项时显示在桌面）。`
+      : '当前使用原有收纳方式：快捷方式转盘 + 桌面文件收纳区。打开右侧开关即可切换到一体化收纳夹（原有收纳内容保持不变）。';
+  });
+}
+async function loadFolderCfg() {
+  try { folderCfg = await window.api.getFolderConfig(); } catch (_) { folderCfg = { enabled: false }; }
+  syncFolderModeUi();
+}
+function bindFolderMode() {
+  $$('.folder-enabled-toggle').forEach((el) => {
+    el.addEventListener('change', async (e) => {
+      const on = !!e.target.checked;
+      folderCfg = { ...(folderCfg || {}), enabled: on };
+      await window.api.updateFolderConfig({ enabled: on });
+      syncFolderModeUi();
+      toast(on
+        ? '已启用一体化收纳夹：桌面改用「收纳夹」窗口收纳快捷方式与文件'
+        : '已关闭一体化收纳夹：已恢复为原快捷方式转盘与文件收纳区');
+    });
+  });
+}
+
 async function renderFileboxSettings() {
   try {
     fileboxCfg = await window.api.getFileboxConfig();
@@ -3044,6 +3149,7 @@ async function renderFileboxSettings() {
   $('#fb-autoidle').checked = fb.autoIdle !== false;
   $('#fb-mirror').checked = fb.mirror !== false;
   syncFbGrid();
+  syncFolderModeUi();
 
   const list = $('#fb-list');
   list.innerHTML = '';
@@ -3786,7 +3892,7 @@ async function renderAboutVersion() {
     const v = await window.api.getAppVersion();
     const el = $('#about-version');
     if (el && v) {
-      el.innerHTML = `壁纸工坊 <b>v${v}</b> — 静态 / 动态 / 网页 / EXE 壁纸 · 平滑轮换过渡 · 音律动效 · 桌面组件 · 快捷方式收纳转盘 · 桌面与锁屏`;
+      el.innerHTML = `壁纸工坊 <b>v${v}</b> — 一体化收纳夹（快捷方式 + 文件）· 常用快捷方式排序 · 静态 / 动态 / 网页 / EXE 壁纸 · 平滑轮换过渡 · 音律动效 · 桌面组件 · 快捷方式收纳转盘 · 桌面与锁屏`;
     }
   } catch (_) { /* 静态兜底文本已在 HTML 中 */ }
 }
@@ -4005,6 +4111,7 @@ document.addEventListener('DOMContentLoaded', async () => {
   safeBind('bindBoardEditor', bindBoardEditor);
   safeBind('bindLauncherSettings', bindLauncherSettings);
   safeBind('bindFileboxSettings', bindFileboxSettings);
+  safeBind('bindFolderMode', bindFolderMode);
   safeBind('bindAudioVizSettings', bindAudioVizSettings);
   safeBind('bindPeek', bindPeek);
 });

@@ -971,6 +971,30 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
   background: rgba(255, 176, 32, .14);
   vertical-align: 1px;
 }
+/* 常用项排序：上移 / 下移按钮 + 拖动把手 */
+.lc-item.pinned { cursor: grab; }
+.lc-item.pinned:active { cursor: grabbing; }
+.lc-item.dragging { opacity: .45; }
+.lc-item.drag-over { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.lc-reorder {
+  display: inline-flex; align-items: center; gap: 2px; flex: none;
+}
+.lc-reorder .icon-btn {
+  width: 24px; height: 26px; padding: 0;
+  font-size: 12px; line-height: 1; font-weight: 700;
+}
+.lc-reorder .icon-btn:disabled { opacity: .28; cursor: default; }
+.lc-drag-handle {
+  color: var(--text-dim); font-size: 13px; letter-spacing: -1px;
+  margin-right: 2px; user-select: none; opacity: .7;
+}
+/* 收纳夹（新收纳方式）总控卡片 */
+.folder-mode-card { border-color: rgba(124, 92, 255, .35); }
+.folder-mode-badge {
+  display: inline-block; margin-left: 8px; padding: 1px 7px;
+  border-radius: 999px; font-size: 10px; font-weight: 600;
+  color: #b9a6ff; background: rgba(124, 92, 255, .16);
+}
 .icon-btn.star { color: var(--muted, rgba(255,255,255,.5)); opacity: .55; }
 .icon-btn.star:hover { opacity: 1; }
 .icon-btn.star.on {

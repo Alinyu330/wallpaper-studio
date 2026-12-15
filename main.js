@@ -10,6 +10,7 @@ const { ExeWallpaper } = require('./src/exe-wallpaper');
 const { StatsCollector } = require('./src/widgets-stats');
 const { LauncherHost } = require('./src/launcher');
 const { FileBoxHost } = require('./src/filebox');
+const { FolderHost } = require('./src/folder');
 const { WidgetsHost } = require('./src/widgets-host');
 const { WeatherService } = require('./src/weather');
 const desktop = require('./src/desktop');
@@ -147,6 +148,7 @@ let videoEngine = null;
 let exeWallpaper = null;
 let launcherHost = null;
 let fileboxHost = null;
+let folderHost = null;   // 新收纳方式：一体化收纳夹（替代桌面上的转盘 / 文件收纳区窗口）
 let rotationTimer = null;
 let rotationPreheatTimer = null; // 轮换前 3s 的预热定时器
 let isQuitting = false;
@@ -310,6 +312,8 @@ function setupWallpaperWatch() {
     if (launcherHost) launcherHost.watchdog();
     // 文件收纳区保活（图标层之上，位置不变）
     if (fileboxHost) fileboxHost.watchdog();
+    // 一体化收纳夹保活（新收纳方式）
+    if (folderHost) folderHost.watchdog();
     if (!wallpaperWindow || wallpaperWindow.isDestroyed()) {
       if (currentWallpaper) scheduleWallpaperRecovery();
       return;
@@ -356,6 +360,9 @@ function setupOverlayRepaintWatch() {
     if (fileboxHost && fileboxHost.win && !fileboxHost.win.isDestroyed()) {
       fileboxHost.repaint();
     }
+    if (folderHost && folderHost.win && !folderHost.win.isDestroyed()) {
+      folderHost.repaint();
+    }
   }, 1000);
 }
 
@@ -389,6 +396,28 @@ function syncWeatherService() {
   if (!need) { if (weatherService) weatherService.stop(); return; }
   const svc = ensureWeatherService();
   if (svc) svc.start();
+}
+
+/**
+ * 新收纳方式（一体化收纳夹）落地：
+ *  - 开启：抑制并销毁旧的转盘 / 文件收纳区窗口，创建收纳夹窗口（快捷方式 + 文件两个功能区）；
+ *  - 关闭：销毁收纳夹窗口，按各自 enabled 开关恢复原转盘 / 文件收纳区窗口。
+ * 两种方式共用同一份收纳数据，切换不丢内容、不移动文件。
+ */
+function syncFolderMode() {
+  if (!launcherHost || !fileboxHost || !folderHost) return;
+  const on = !!(store.settings.folder && store.settings.folder.enabled);
+  launcherHost.suppressed = on;
+  fileboxHost.suppressed = on;
+  if (on) {
+    if (launcherHost.win) launcherHost.destroy();
+    if (fileboxHost.win) fileboxHost.destroy();
+    folderHost.sync();
+  } else {
+    if (folderHost.win) folderHost.destroy();
+    if (launcherHost.cfg.enabled && !launcherHost.win) launcherHost._createAsync();
+    if (fileboxHost.cfg.enabled && !fileboxHost.win) fileboxHost._createAsync();
+  }
 }
 
 /** 设置更新统一入口（IPC settings:update 与调试端点共用） */
@@ -433,6 +462,16 @@ function applySettingsUpdate(patch) {
       filebox: { ...old, ...patch.filebox },
     };
   }
+  // folder（新收纳方式：一体化收纳夹）深合并：开关/排序偏好字段局部更新不丢其余字段
+  let folderPatch = null;
+  if (patch && patch.folder) {
+    const old = store.settings.folder || {};
+    folderPatch = patch.folder;
+    patch = {
+      ...patch,
+      folder: { ...old, ...patch.folder },
+    };
+  }
   // board 深合并：sections/rows/weather 子对象展开合并；events/todos 数组整体替换。
   // updateSettings 是裸 Object.assign，局部补丁 {board:{todos}} 会抹掉 sections/weather。
   let boardStructChanged = false;
@@ -470,8 +509,14 @@ function applySettingsUpdate(patch) {
   if (patch.rotation !== undefined) setupRotation();
   if (patch.widgets !== undefined) applyWidgetsConfig();
   if (patch.audioViz !== undefined) applyWidgetsConfig(); // 音律动效与组件共用覆盖层
+  // 新收纳方式开关状态先落到抑制标记：folder 开启时旧的转盘/收纳区窗口不再被 applyPatch 拉起
+  const useFolderNow = !!(store.settings.folder && store.settings.folder.enabled);
+  if (launcherHost) launcherHost.suppressed = useFolderNow;
+  if (fileboxHost) fileboxHost.suppressed = useFolderNow;
   if (launcherPatch && launcherHost) launcherHost.applyPatch(launcherPatch);
   if (fileboxPatch && fileboxHost) fileboxHost.applyPatch(fileboxPatch);
+  if (folderPatch && folderHost) folderHost.applyPatch(folderPatch);
+  if (launcherPatch || fileboxPatch || folderPatch) syncFolderMode();
   if (patch.wallpaperPaused !== undefined) setWallpaperPaused(patch.wallpaperPaused);
   if (patch.hotkeyPause !== undefined) applyHotkeySetting();
   if (patch.smoothLoop !== undefined && videoEngine) videoEngine.setSmoothLoop(patch.smoothLoop);
@@ -1181,10 +1226,28 @@ function ownOverlayHwnds() {
       try { out.add(Number(w.getNativeWindowHandle().readBigInt64LE(0))); } catch (_) {}
     }
   }
+  // 收纳夹搜索框编辑期间（窗口临时激活）不视作「该被抢回前台的覆盖层」
+  if (folderHost && folderHost.win && !folderHost.win.isDestroyed() && !folderHost.editingFocus) {
+    try { out.add(Number(folderHost.win.getNativeWindowHandle().readBigInt64LE(0))); } catch (_) {}
+  }
   if (widgetsHost) {
     for (const p of widgetsHost.parts.values()) if (p.hwnd) out.add(p.hwnd);
   }
   return out;
+}
+
+/** 前台窗口是不是「本应用的客户端界面」（主窗 / 预览窗） */
+function isClientUiForeground() {
+  try {
+    const fg = desktop.getForegroundHwnd();
+    if (!fg) return false;
+    for (const w of [mainWindow, previewWindow]) {
+      if (!w || w.isDestroyed()) continue;
+      const h = Number(w.getNativeWindowHandle().readBigInt64LE(0));
+      if (h && h === fg) return true;
+    }
+  } catch (_) {}
+  return false;
 }
 
 function setupMainWindowFocusGuard() {
@@ -1210,6 +1273,9 @@ function setupMainWindowFocusGuard() {
   });
   mainWindow.on('focus', () => {
     if (mainFocusGuardTimer) { clearTimeout(mainFocusGuardTimer); mainFocusGuardTimer = null; }
+    // 客户端获得焦点 = 用户切回客户端：结束桌面覆盖层（看板 / 收纳夹搜索框）的编辑会话
+    try { widgetsHost?.exitBoardEditing('客户端窗口获得焦点'); } catch (_) {}
+    try { folderHost?.blurEdit(); } catch (_) {}
   });
 }
 
@@ -1402,6 +1468,26 @@ function setupIpc() {
         // 组件输入状态诊断：inputOn/rects 数/编辑焦点/光标位置与命中；
         // 音律动效另有 hoverOn/hoverLast（鼠标交互位置推送的实况，见 widgets-host._pushAvHover）
         const out = { cursor: desktop.getCursorPos(), avizPerfPaused: !!widgetsHost.avizPerfPaused, parts: {} };
+        try {
+          const pd = screen.getPrimaryDisplay();
+          out.display = { workArea: pd.workArea, bounds: pd.bounds, scaleFactor: pd.scaleFactor };
+        } catch (_) {}
+        if (folderHost) {
+          out.folder = {
+            hwnd: folderHost.hwnd, inputOn: folderHost.inputOn, editingFocus: !!folderHost.editingFocus,
+            collapsed: !!folderHost.collapsed, active: !!folderHost.active,
+            rect: folderHost.hwnd ? desktop.getWindowRectScreen(folderHost.hwnd) : null,
+            rects: folderHost.rects || [],
+            hitNow: folderHost.hwnd ? desktop.cursorInRects(folderHost.hwnd, folderHost.rects) : null,
+          };
+        }
+        if (launcherHost) {
+          out.launcher = {
+            hwnd: launcherHost.hwnd, inputOn: launcherHost.inputOn, collapsed: !!launcherHost.collapsed,
+            rect: launcherHost.hwnd ? desktop.getWindowRectScreen(launcherHost.hwnd) : null,
+            rects: launcherHost.rects || [],
+          };
+        }
         if (widgetsHost) {
           for (const [k, p] of widgetsHost.parts) {
             out.parts[k] = {
@@ -1445,13 +1531,20 @@ function setupIpc() {
           widgetsHost.destroyAll();
           if (launcherHost && launcherHost.win) launcherHost.destroy();
           if (fileboxHost && fileboxHost.win) fileboxHost.destroy();
+          if (folderHost && folderHost.win) folderHost.destroy();
           await new Promise((r) => setTimeout(r, 250));
           for (const key of widgetsHost._wantParts()) widgetsHost._createPart(key);
-          if (launcherHost && launcherHost.cfg.enabled && !launcherHost.win) launcherHost.create();
-          if (fileboxHost && fileboxHost.cfg.enabled && !fileboxHost.win) fileboxHost.create();
+          const useFolder = !!(store.settings.folder && store.settings.folder.enabled);
+          if (useFolder) {
+            folderHost.sync();
+          } else {
+            if (launcherHost && launcherHost.cfg.enabled && !launcherHost.win) launcherHost.create();
+            if (fileboxHost && fileboxHost.cfg.enabled && !fileboxHost.win) fileboxHost.create();
+          }
           await Promise.all([...widgetsHost._wantParts()].map((k) => widgetsHost._whenPartShown(k, 6000)));
           await launcherHost.whenSettled(6000);
           await fileboxHost.whenSettled(6000);
+          await folderHost.whenSettled(6000);
         };
         resetWallpaperBand(job)
           .then(() => res.end('{"ok":true}'))
@@ -1478,7 +1571,7 @@ function setupIpc() {
     try { fs.mkdirSync(dir, { recursive: true }); } catch (_) {}
     const result = {};
     const parts = widgetsHost ? widgetsHost.captureList() : [];
-    for (const [name, win] of [['wallpaper', wallpaperWindow], ...parts, ['launcher', launcherHost?.win], ['filebox', fileboxHost?.win]]) {
+    for (const [name, win] of [['wallpaper', wallpaperWindow], ...parts, ['launcher', launcherHost?.win], ['filebox', fileboxHost?.win], ['folder', folderHost?.win]]) {
       if (!win || win.isDestroyed()) { result[name] = 'no-window'; continue; }
       try {
         const img = await win.webContents.capturePage();
@@ -1552,6 +1645,7 @@ function setupIpc() {
         exeWallpaper?.stop();
         launcherHost?.destroy();
         fileboxHost?.destroy();
+        folderHost?.destroy();
         widgetsHost?.destroyAll();
       } catch (cleanupErr) {
         console.warn('[update] 退出前清理资源异常（不阻塞退出）:', cleanupErr && cleanupErr.message);
@@ -1654,6 +1748,7 @@ function setupIpc() {
     // 同主窗：预览窗获得焦点也要收尾桌面看板编辑会话（见 createMainWindow 注释）
     previewWindow.on('focus', () => {
       try { widgetsHost?.exitBoardEditing('预览窗口获得焦点'); } catch (_) {}
+      try { folderHost?.blurEdit(); } catch (_) {}
     });
     return { ok: true };
   });
@@ -1833,11 +1928,21 @@ if (gotLock) {
     } catch (_) {}
     initEngine();
     launcherHost = new LauncherHost(store);
-    // 收纳/恢复/移除后通知主界面刷新快捷方式设置页（payload 为收纳结果时附带提示）
-    launcherHost.onChanged = (result) => notifyMain('launcher:changed', result || null);
     // 文件收纳区（从转盘拆分的普通文件/文件夹收纳）
     fileboxHost = new FileBoxHost(store);
-    fileboxHost.onChanged = (result) => notifyMain('filebox:changed', result || null);
+    // 新收纳方式：一体化收纳夹（委托上面两个宿主做实际收纳，数据完全共用）
+    folderHost = new FolderHost(store, launcherHost, fileboxHost);
+    // 收纳/恢复/移除后通知主界面刷新快捷方式设置页（payload 为收纳结果时附带提示），
+    // 同时让收纳夹刷新（新收纳方式开启时它是桌面上的展示窗口）
+    launcherHost.onChanged = (result) => {
+      notifyMain('launcher:changed', result || null);
+      if (folderHost) folderHost.onSourceChanged();
+    };
+    fileboxHost.onChanged = (result) => {
+      notifyMain('filebox:changed', result || null);
+      if (folderHost) folderHost.onSourceChanged();
+    };
+    folderHost.onChanged = (cfg) => notifyMain('folder:changed', cfg);
     // 桌面组件 + 音律动效宿主（每组件独立小窗口）
     widgetsHost = new WidgetsHost(store, {
       onAvStatus: (s) => notifyMain('audioViz:status', s),
@@ -1865,20 +1970,9 @@ if (gotLock) {
       // 调整模式状态变化 → 主界面按钮复位（拖动落位自动退出时）
       onAdjustState: (key, on) => notifyMain('widgets:adjust-state', { key, on }),
       // 前台窗口是不是「本应用的客户端界面」（主窗/预览窗）。
-      // 看板编辑守卫据此判断「用户已切到客户端」——只比对进程 PID 会把同进程的
-      // 客户端也当成覆盖层互抢，把键盘输入从客户端抢回桌面看板。
-      isOwnUiForeground: () => {
-        try {
-          const fg = desktop.getForegroundHwnd();
-          if (!fg) return false;
-          for (const w of [mainWindow, previewWindow]) {
-            if (!w || w.isDestroyed()) continue;
-            const h = Number(w.getNativeWindowHandle().readBigInt64LE(0));
-            if (h && h === fg) return true;
-          }
-        } catch (_) {}
-        return false;
-      },
+      // 看板 / 收纳夹搜索框编辑守卫据此判断「用户已切到客户端」——只比对进程 PID 会把同进程的
+      // 客户端也当成覆盖层互抢，把键盘输入从客户端抢回桌面覆盖层。
+      isOwnUiForeground: isClientUiForeground,
     });
     // 转盘调整模式状态变化 → 主界面按钮复位
     launcherHost.onAdjustState = (on) => notifyMain('launcher:adjust-state', { on });
@@ -1888,6 +1982,8 @@ if (gotLock) {
     widgetsHost.hooks.createJob = (job) => resetWallpaperBand(job);
     launcherHost.onCreateJob = (job) => resetWallpaperBand(job);
     fileboxHost.onCreateJob = (job) => resetWallpaperBand(job);
+    folderHost.onCreateJob = (job) => resetWallpaperBand(job);
+    folderHost.isOwnUiForeground = isClientUiForeground;
     createWallpaperWindow();
     createMainWindow();
     setupMainWindowFocusGuard();
@@ -1940,18 +2036,24 @@ if (gotLock) {
     // 恢复桌面 DIY 组件（配置了则创建组件窗口）
     applyWidgetsConfig();
 
-    // 恢复桌面快捷方式转盘（配置了则创建转盘窗口）
-    if (store.settings.launcher?.enabled) launcherHost.create();
-
-    // 恢复桌面文件收纳区（配置了则创建收纳区窗口）
-    if (store.settings.filebox?.enabled) fileboxHost.create();
+    // 恢复桌面快捷方式转盘 / 文件收纳区 / 一体化收纳夹（新收纳方式开启时替代前两者）
+    const useFolderOnBoot = !!(store.settings.folder && store.settings.folder.enabled);
+    launcherHost.suppressed = useFolderOnBoot;
+    fileboxHost.suppressed = useFolderOnBoot;
+    if (useFolderOnBoot) {
+      folderHost.sync();
+    } else {
+      if (store.settings.launcher?.enabled) launcherHost.create();
+      if (store.settings.filebox?.enabled) fileboxHost.create();
+    }
 
     // 启动屏障：壁纸挂载（桌面带建立）前，等全部组件/转盘/收纳区呈现真实内容帧
-    // （含 painted 等待，见 widgets-host/launcher/filebox whenSettled）
+    // （含 painted 等待，见 widgets-host/launcher/filebox/folder whenSettled）
     overlayBootBarrier = Promise.all([
       widgetsHost.whenSettled(5000),
       launcherHost.whenSettled(5000),
       fileboxHost.whenSettled(5000),
+      folderHost.whenSettled(5000),
     ]).then(() => { bootPhase = false; });
 
     // 监听屏幕分辨率变化，重新铺满（只注册一次）
@@ -1961,6 +2063,7 @@ if (gotLock) {
       if (exeWallpaper && exeWallpaper.isRunning && exeWallpaper.hwnd) desktop.fillDesktop(exeWallpaper.hwnd);
       launcherHost?.onDisplayChange();
       fileboxHost?.onDisplayChange();
+      folderHost?.onDisplayChange();
     });
 
     // 首次启动：自动导入示例壁纸，开箱即用
@@ -2023,6 +2126,7 @@ if (gotLock) {
     exeWallpaper?.stop();
     launcherHost?.destroy();
     fileboxHost?.destroy();
+    folderHost?.destroy();
     widgetsHost?.destroyAll();
     jobGuardDispose(); // 关闭孤儿守卫 Job（子进程已在上方清理，此步是兜底）
     if (powerSaveId !== null) {

@@ -597,6 +597,16 @@
       <!-- 桌面快捷方式转盘 -->
       <section id="page-launcher" class="page" data-page-node-id="5nAVBACpYr6Kaex8hITCvC">
         <div class="page-head" data-page-node-id="dDI1dZJ4iDH3NJ8AhFxABY"><h2 data-page-node-id="dID2aeJcepGcGAyJvOsih8">桌面快捷方式</h2></div>
+        <div class="settings-card folder-mode-card" id="folder-card-launcher">
+          <label class="switch-row">
+            <div>
+              <div class="row-title">使用新的收纳方式（一体化收纳夹）<span class="folder-mode-badge">推荐</span></div>
+              <div class="row-sub">开启后桌面改用像文件夹一样的「收纳夹」：一个窗口同时包含「快捷方式收纳区」与「文件收纳区」，支持搜索、筛选、排序（快捷方式默认按首字母）与拖动自定义排序；关闭后恢复为原快捷方式转盘与文件收纳区。两种方式的收纳内容完全互通，切换不丢数据。</div>
+            </div>
+            <span class="switch"><input type="checkbox" class="folder-enabled-toggle" id="folder-enabled-a"><i></i></span>
+          </label>
+          <p class="hint folder-mode-hint">当前状态将在启动后显示。</p>
+        </div>
         <div class="settings-card" data-page-node-id="bA52395NUDFZyFVVFyXtUF">
           <label class="switch-row" data-page-node-id="1unCThOpNMbv51ieHjK54b">
             <div data-page-node-id="1oZLNaEMbCF4mzq5TEqtma">
@@ -685,6 +695,7 @@
         </div>
         <div class="settings-card" data-page-node-id="47tShWYv4iWcevmfwacqL7">
           <div class="card-title" data-page-node-id="cBehUCmWbMhagIEgPyYywc">快捷方式列表 <span class="title-hint" id="lc-shortcut-count" data-page-node-id="AyQECpTfTeV1PwMjtRXVVP"></span></div>
+          <p class="hint" id="lc-order-hint">已收藏的「常用」客户端可按 ↑ ↓ 或直接拖动调整顺序；打开转盘时默认从最前面展示，排列靠前的常用 App 优先出现。</p>
           <div class="lc-toolbar">
             <div class="search-box">
               <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
@@ -710,6 +721,16 @@
       <!-- 桌面文件收纳区 -->
       <section id="page-filebox" class="page" data-page-node-id="171SVEJ0hRGSgaWXuaM10H">
         <div class="page-head" data-page-node-id="omAbJn7DTe36zGTy0b0fWf"><h2 data-page-node-id="Ti7XNhrDjIaQsZawAumN9M">桌面文件收纳</h2></div>
+        <div class="settings-card folder-mode-card" id="folder-card-filebox">
+          <label class="switch-row">
+            <div>
+              <div class="row-title">使用新的收纳方式（一体化收纳夹）<span class="folder-mode-badge">推荐</span></div>
+              <div class="row-sub">开启后桌面改用像文件夹一样的「收纳夹」：快捷方式与文件两个功能区同屏管理，支持搜索、筛选、排序与拖动自定义排序；关闭后恢复为原快捷方式转盘与文件收纳区。收纳内容互通，切换不丢数据。</div>
+            </div>
+            <span class="switch"><input type="checkbox" class="folder-enabled-toggle" id="folder-enabled-b"><i></i></span>
+          </label>
+          <p class="hint folder-mode-hint">当前状态将在启动后显示。</p>
+        </div>
         <div class="settings-card" data-page-node-id="lyGhrEf1EqiRgGvMgipQor">
           <label class="switch-row" data-page-node-id="HmVEYBATiFUwf19c0lpMaB">
             <div data-page-node-id="mUASQ2hoBWtcCZaskc2Aom">
@@ -953,7 +974,7 @@
           <div class="switch-row" data-page-node-id="lTlJ0SLiBIKl1wRdnG5ByC">
             <div data-page-node-id="AdNVHec1jGCKf17AkIxqoy">
               <div class="row-title" data-page-node-id="qHwJaiIEzZAkSyDk9acL7G">关于</div>
-              <div class="row-sub" id="about-version" data-page-node-id="H2XSgCQCOd87UQWQVzVCad">壁纸工坊 v1.23.0 — 添加壁纸支持文件多选 / 整个文件夹递归 · 壁纸调节区可拖拽调宽 · 定时轮换参数卡吸顶 · 播放可靠性修复 · 静态 / 动态 / 网页 / EXE 壁纸 · 平滑轮换过渡 · 音律动效（颜色流动 / 鼠标划过交互 / 8 样式 8 方向多色渐变）· 桌面组件（信息看板天气支持县 / 区 / 旗 / 镇搜索）· 快捷方式收纳转盘 · 桌面与锁屏</div>
+              <div class="row-sub" id="about-version" data-page-node-id="H2XSgCQCOd87UQWQVzVCad">壁纸工坊 v1.24.0 — 一体化「收纳夹」新收纳方式（快捷方式 + 文件两功能区 / 搜索 / 筛选 / 排序 / 拖动自定义排序）· 常用快捷方式排序 · 空闲小胶囊停靠屏幕中间底部 · 修复桌面快捷方式无法框选 / 拖动收纳 · 静态 / 动态 / 网页 / EXE 壁纸 · 平滑轮换过渡 · 音律动效（颜色流动）· 桌面组件 · 快捷方式收纳转盘 · 桌面与锁屏</div>
             </div>
           </div>
           <div class="switch-row" data-page-node-id="EAXAMNvvxRIAE2Zf7FsS5F">

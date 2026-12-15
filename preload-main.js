@@ -46,7 +46,11 @@ contextBridge.exposeInMainWorld('api', {
   boxPublicDesktopShortcuts: () => ipcRenderer.invoke('launcher:box-public'),
   removeLauncherAt: (idx) => ipcRenderer.invoke('launcher:remove-at', idx),
   setLauncherPinned: (idx, on) => ipcRenderer.invoke('launcher:set-pinned', { idx, on }),
+  moveLauncherPinned: (from, to) => ipcRenderer.invoke('launcher:move-pinned', { from, to }),
   restoreAllLauncher: () => ipcRenderer.invoke('launcher:restore-all'),
+  // 一体化收纳夹（新收纳方式）
+  getFolderConfig: () => ipcRenderer.invoke('folder:get'),
+  updateFolderConfig: (patch) => ipcRenderer.invoke('settings:update', { folder: patch }),
   // 桌面文件收纳区（从转盘拆分的普通文件/文件夹收纳）
   getFileboxConfig: () => ipcRenderer.invoke('filebox:get'),
   addFileboxItems: () => ipcRenderer.invoke('filebox:add'),

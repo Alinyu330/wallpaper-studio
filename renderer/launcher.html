@@ -235,28 +235,60 @@
     }
     #dragbar:hover .bar-hint { opacity: 1; }
 
-    /* ---------- 收起后的胶囊（同风格无边框） ---------- */
+    /* ---------- 收起后的胶囊（同风格无边框；始终位于窗口底部居中 = 屏幕中间底部） ---------- */
     #pill {
-      position: absolute; left: 0; top: 0;
-      display: flex; align-items: center; gap: 8px;
-      padding: 7px 11px;
-      border-radius: 16px;
-      background: rgba(12, 14, 20, var(--bg-op));
-      backdrop-filter: blur(10px) saturate(1.25);
-      -webkit-backdrop-filter: blur(10px) saturate(1.25);
-      box-shadow: 0 3px 14px rgba(0, 0, 0, .18);
+      position: absolute; left: 50%; bottom: 0;
+      display: flex; align-items: center; gap: 9px;
+      padding: 7px 14px 7px 9px;
+      border-radius: 999px;
+      background:
+        linear-gradient(135deg, rgba(46, 49, 74, .82), rgba(18, 20, 32, .78) 55%, rgba(24, 22, 46, .82));
+      border: 1px solid rgba(255, 255, 255, .16);
+      backdrop-filter: blur(16px) saturate(1.35);
+      -webkit-backdrop-filter: blur(16px) saturate(1.35);
+      box-shadow:
+        0 8px 26px rgba(0, 0, 0, .36),
+        0 2px 8px rgba(0, 0, 0, .22),
+        inset 0 1px 0 rgba(255, 255, 255, .18),
+        0 0 0 1px rgba(124, 92, 255, .10);
       color: #fff;
       cursor: pointer;
-      opacity: 0; transform: scale(.7);
-      transition: opacity .25s ease .1s, transform .25s cubic-bezier(.2,.8,.3,1) .1s;
+      opacity: 0;
+      transform: translateX(-50%) translateY(6px) scale(.82);
+      transform-origin: 50% 100%;
+      transition: opacity .25s ease .06s, transform .3s cubic-bezier(.2, .8, .3, 1) .06s,
+        box-shadow .2s ease, border-color .2s ease, filter .2s ease;
       pointer-events: none;
+      white-space: nowrap;
     }
-    body.collapsed #pill { opacity: 1; transform: scale(1); pointer-events: auto; }
-    #pill .pill-ico { font-size: 15px; line-height: 1; opacity: .9; }
+    body.collapsed #pill { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); pointer-events: auto; }
+    #pill:hover {
+      border-color: rgba(167, 139, 255, .55);
+      box-shadow:
+        0 10px 30px rgba(0, 0, 0, .42),
+        0 0 0 3px rgba(124, 92, 255, .16),
+        inset 0 1px 0 rgba(255, 255, 255, .24);
+      filter: brightness(1.08);
+    }
+    #pill:active { transform: translateX(-50%) translateY(0) scale(.96); }
+    #pill .pill-ico {
+      width: 24px; height: 24px; border-radius: 9px;
+      display: flex; align-items: center; justify-content: center;
+      background: linear-gradient(135deg, #8b6bff, #4f8cff);
+      box-shadow: 0 2px 8px rgba(80, 60, 200, .45), inset 0 1px 0 rgba(255, 255, 255, .35);
+      flex: none;
+    }
+    #pill .pill-ico svg { width: 14px; height: 14px; display: block; }
+    #pill .pill-label {
+      font-size: 11.5px; font-weight: 600; letter-spacing: .4px;
+      color: rgba(255, 255, 255, .88);
+    }
     #pill .pill-count {
-      font-size: 11px; font-weight: 600;
-      color: #cfd4e6; background: rgba(255,255,255,.10);
-      border-radius: 8px; padding: 1px 7px;
+      font-size: 11px; font-weight: 700; line-height: 1;
+      color: #fff; background: rgba(124, 92, 255, .34);
+      border: 1px solid rgba(167, 139, 255, .35);
+      border-radius: 999px; padding: 3px 7px;
+      font-variant-numeric: tabular-nums;
     }
 
     /* ---------- 右键菜单 ---------- */
@@ -292,7 +324,15 @@
       <div id="dragbar" title="按住拖动轮换 · 连点三次回到最前方"><span class="bar-hint">⟨ 拖动轮换 · 三连击回最前 ⟩</span></div>
     </div>
     <div id="pill" title="展开快捷方式转盘">
-      <span class="pill-ico">⊞</span>
+      <span class="pill-ico" aria-hidden="true">
+        <svg viewBox="0 0 16 16" fill="none">
+          <rect x="1.5" y="1.5" width="5.2" height="5.2" rx="1.4" fill="rgba(255,255,255,.95)"/>
+          <rect x="9.3" y="1.5" width="5.2" height="5.2" rx="1.4" fill="rgba(255,255,255,.72)"/>
+          <rect x="1.5" y="9.3" width="5.2" height="5.2" rx="1.4" fill="rgba(255,255,255,.72)"/>
+          <rect x="9.3" y="9.3" width="5.2" height="5.2" rx="1.4" fill="rgba(255,255,255,.92)"/>
+        </svg>
+      </span>
+      <span class="pill-label">快捷方式</span>
       <span class="pill-count" id="pill-count">0</span>
     </div>
   </div>
@@ -343,7 +383,7 @@
       items = [];
       document.getElementById('pill-count').textContent = String(N);
       emptyHint.style.display = N ? 'none' : '';
-      addBtn.style.display = N ? '' : 'none';
+      addBtn.style.display = '';   // 空转盘也保留「＋」，方便点击添加 / 拖入
       if (!N) {
         strip.style.width = '150px';
         strip.style.height = '';
@@ -469,6 +509,18 @@
       animId = requestAnimationFrame(step);
     }
 
+    /**
+     * 回到转盘最前方（条目 0 = 排在最前面的常用 App）。
+     * 取 N 的最近整数倍：无论当前停在哪个位置，都沿最短方向平滑回绕，不倒转一整圈。
+     */
+    function resetHeadToFront(animate) {
+      if (!N) { head = 0; return; }
+      const target = Math.round(head / N) * N;
+      if (Math.abs(head - target) < 0.001) { head = target; layout(); return; }
+      if (animate) snapTo(target, 280);
+      else { stopAnim(); head = target; layout(); }
+    }
+
     function momentum() {
       stopAnim();
       let last = performance.now();
@@ -581,7 +633,10 @@
       if (v && adjusting) return;   // 调整模式下强制保持展开（配置推送会重排收起定时器）
       collapsed = v;
       document.body.classList.toggle('collapsed', v);
+      // 主进程据此把窗口挪到屏幕底部居中（收起）/ 复位到原位置（展开）
+      if (H.reportCollapsed) H.reportCollapsed(v);
       setTimeout(reportRects, v ? 60 : 300);  // 过渡结束后上报命中矩形
+      if (v) setTimeout(reportRects, 420);    // 等淡出/缩放过渡（含 60ms 延迟）完全结束再上报一次
     }
 
     function scheduleCollapse() {
@@ -595,6 +650,7 @@
     pillEl.addEventListener('click', (e) => {
       if (adjusting) return;
       setCollapsed(false);
+      resetHeadToFront(true);   // 每次打开转盘默认展示排在最前的常用 App
     });
 
     // ---------- 调整模式拖动（客户端「调整位置」按钮触发） ----------
@@ -720,7 +776,9 @@
     H.onHover((v) => {
       if (v) {
         clearTimeout(collapseTimer);
+        const wasCollapsed = collapsed;
         setCollapsed(false);
+        if (wasCollapsed) resetHeadToFront(true);   // 悬停展开同样回到最前方
       } else {
         scheduleCollapse();
       }
