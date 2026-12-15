@@ -51,6 +51,7 @@ contextBridge.exposeInMainWorld('api', {
   // 一体化收纳夹（新收纳方式）
   getFolderConfig: () => ipcRenderer.invoke('folder:get'),
   updateFolderConfig: (patch) => ipcRenderer.invoke('settings:update', { folder: patch }),
+  pickFolderBg: () => ipcRenderer.invoke('folder:pick-bg'),
   // 桌面文件收纳区（从转盘拆分的普通文件/文件夹收纳）
   getFileboxConfig: () => ipcRenderer.invoke('filebox:get'),
   addFileboxItems: () => ipcRenderer.invoke('filebox:add'),

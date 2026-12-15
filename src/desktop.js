@@ -42,6 +42,7 @@ const GetClassNameW = user32.func('GetClassNameW', 'int32_t', ['intptr_t', koffi
 const GetWindowTextW = user32.func('GetWindowTextW', 'int32_t', ['intptr_t', koffi.out(koffi.pointer('int16_t')), 'int32_t']);
 const GetSystemMetrics = user32.func('GetSystemMetrics', 'int32_t', ['int32_t']);
 const GetForegroundWindow = user32.func('GetForegroundWindow', 'intptr_t', []);
+const GetWindow = user32.func('GetWindow', 'intptr_t', ['intptr_t', 'uint32_t']);
 const SetForegroundWindow = user32.func('SetForegroundWindow', 'int', ['intptr_t']);
 const BringWindowToTop = user32.func('BringWindowToTop', 'int', ['intptr_t']);
 const SetActiveWindow = user32.func('SetActiveWindow', 'intptr_t', ['intptr_t']);
@@ -650,6 +651,33 @@ function placeAboveProgman(hwnd) {
   // 以其为 insert-after 锚点即落在 Progman 正上方（锚点为自己时等于无操作）
   const anchor = idx > 0 ? order[idx - 1] : HWND_BOTTOM;
   return pmv2(() => !!SetWindowPos(hwnd, anchor, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE));
+}
+
+/**
+ * 把覆盖层 windowA 放到另一个覆盖层 windowB 的下面（两者都在 Progman 之上、普通窗口之下）。
+ * Z 序语义：SetWindowPos(a, b) 把 a 插到 b 之后 → a 在 Z 序上低于 b（b 盖住 a）。
+ * 用途：收纳夹面板需要盖在音律动效 / 桌面组件等覆盖层前面，而新挂载的覆盖层
+ * 默认会落在已挂载覆盖层下面（anchor 是紧贴 Progman 之上的那个窗口）。
+ */
+function placeBelowWindow(hwndToLower, hwndAbove) {
+  if (!hwndToLower || !hwndAbove || hwndToLower === hwndAbove) return false;
+  if (!IsWindow(hwndToLower) || !IsWindow(hwndAbove)) return false;
+  return pmv2(() => !!SetWindowPos(hwndToLower, hwndAbove, 0, 0, 0, 0, SWP_NOSIZE | SWP_NOMOVE | SWP_NOACTIVATE));
+}
+
+/** 在顶层窗口 Z 序中，hwndA 是否位于 hwndB 之上（用于校验收纳夹盖住音律动效等覆盖层） */
+function isWindowAbove(hwndA, hwndB) {
+  if (!hwndA || !hwndB || hwndA === hwndB) return false;
+  let guard = 0;
+  let h = hwndA;
+  const seenA = !!IsWindow(hwndA), seenB = !!IsWindow(hwndB);
+  if (!seenA || !seenB) return false;
+  while (h && guard++ < 2000) {
+    if (Number(h) === Number(hwndB)) return false; // 先遇到 B 说明 A 在 B 下面
+    h = Number(BigIntAsInt(GetWindow(h, 2 /* GW_HWNDNEXT */)));
+    if (h && Number(h) === Number(hwndB)) return true;
+  }
+  return false;
 }
 
 /** 把覆盖层窗口转为顶层并钉到桌面带正上方（保持现有尺寸与位置） */
@@ -1333,6 +1361,8 @@ module.exports = {
   ensureDesktopLayerOverlay,
   attachLauncherOverlay,
   ensureLauncherOverlay,
+  placeBelowWindow,
+  isWindowAbove,
   setNoActivate,
   forceForeground,
   getForegroundHwnd,

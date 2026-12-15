@@ -1359,3 +1359,8 @@ input[type="range"]::-webkit-slider-thumb:hover { transform: scale(1.2); }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: #262c3d; border-radius: 999px; }
 ::-webkit-scrollbar-thumb:hover { background: #333b52; }
+
+/* 收纳夹外观设置：背景按钮组 */
+.fa-bg-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.folder-appearance-host .fa-op, .folder-appearance-host .fa-idle { flex: none; }
+.folder-appearance-host .fa-op-val, .folder-appearance-host .fa-idle-val { color: var(--accent2); font-weight: 600; }

@@ -1479,7 +1479,14 @@ function setupIpc() {
             rect: folderHost.hwnd ? desktop.getWindowRectScreen(folderHost.hwnd) : null,
             rects: folderHost.rects || [],
             hitNow: folderHost.hwnd ? desktop.cursorInRects(folderHost.hwnd, folderHost.rects) : null,
+            metricsCalls: folderHost.metricsCalls || 0,
+            metricsMoves: folderHost.metricsMoves || 0,
           };
+          try {
+            const partsH = [];
+            if (widgetsHost) for (const p of widgetsHost.parts.values()) if (p && p.hwnd) partsH.push(p.hwnd);
+            out.folder.aboveParts = folderHost.hwnd ? partsH.map((h) => desktop.isWindowAbove(folderHost.hwnd, h)) : [];
+          } catch (_) {}
         }
         if (launcherHost) {
           out.launcher = {
@@ -1984,6 +1991,15 @@ if (gotLock) {
     fileboxHost.onCreateJob = (job) => resetWallpaperBand(job);
     folderHost.onCreateJob = (job) => resetWallpaperBand(job);
     folderHost.isOwnUiForeground = isClientUiForeground;
+    // 收纳夹面板需要显示在音律动效 / 桌面组件等其它覆盖层前面（压在它们之上、普通窗口之下）
+    folderHost.getOverlayHwndsBelow = () => {
+      const out = [];
+      if (widgetsHost) {
+        for (const p of widgetsHost.parts.values()) if (p && p.hwnd) out.push(p.hwnd);
+      }
+      for (const h of [launcherHost, fileboxHost]) if (h && h.hwnd) out.push(h.hwnd);
+      return out;
+    };
     createWallpaperWindow();
     createMainWindow();
     setupMainWindowFocusGuard();

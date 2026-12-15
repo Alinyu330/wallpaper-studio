@@ -14,19 +14,32 @@
 //   空闲自动收回。挂在桌面图标层之上、普通窗口之下（与转盘/组件同一套挂载方案），
 //   默认整窗鼠标穿透，主进程 30ms 光标轮询命中渲染页上报的矩形后才可点击。
 // - 搜索框需要键盘输入：复用桌面看板的「临时摘掉 WS_EX_NOACTIVATE + 前台守卫」方案。
-const { BrowserWindow, ipcMain, screen } = require('electron');
+const { BrowserWindow, ipcMain, screen, dialog } = require('electron');
 const path = require('path');
+const fs = require('fs');
+const { pathToFileURL } = require('url');
 const desktop = require('./desktop');
 const { LAUNCHER_EXTS } = require('./box-rules');
 
 const DEFAULTS = {
   enabled: false,
-  sortShortcuts: 'name',
+  sortShortcuts: 'pinned',   // 默认常用 App 排在最前（常用优先，其余按首字母）
   sortFiles: 'kind',
   autoCollapse: true,
+  autoCollapseSec: 15,
+  style: 'frosted',
+  bgOpacity: 0.55,
+  idleOpacity: 0.85,
+  bgImage: '',
 };
-const SORT_SHORTCUTS = ['name', 'nameDesc', 'pinned', 'recent', 'manual'];
+const SORT_SHORTCUTS = ['pinned', 'name', 'nameDesc', 'recent', 'manual'];
 const SORT_FILES = ['kind', 'name', 'mtime', 'manual'];
+const STYLES = ['frosted', 'liquid', 'none'];
+const BG_EXTS = ['.png', '.jpg', '.jpeg', '.webp', '.bmp', '.gif', '.svg', '.avif'];
+const clampNum = (v, min, max, d) => {
+  const n = Number(v);
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : d;
+};
 const PANEL_W = 780;
 const PANEL_H = 560;
 
@@ -56,15 +69,40 @@ class FolderHost {
     this._iconCache = new Map();
     this._pushTimer = null;
     this._lastSize = { w: PANEL_W, h: 60 };
+    this.metricsCalls = 0;   // 渲染页上报次数（诊断频闪用）
+    this._pendingMetrics = null; // hwnd 就绪前收到的尺寸上报（ready-to-show 后补应用）
+    this._pendingMetrics = null; // hwnd 就绪前收到的尺寸上报（ready-to-show 后补应用）
+    this.metricsMoves = 0;   // 实际执行的窗口 MoveWindow 次数
     this.onChanged = null;
     this.onCreateJob = null;
     this.isOwnUiForeground = null;
+    this.getOverlayHwndsBelow = null;  // 主进程注入：返回需要被收纳夹压在下面的其它覆盖层 hwnd（音律动效/组件等）
     this._registerIpc();
   }
 
   get cfg() {
     const saved = this.store.settings.folder || {};
-    return { ...DEFAULTS, ...saved };
+    const c = { ...DEFAULTS, ...saved };
+    if (!STYLES.includes(c.style)) c.style = 'frosted';
+    if (!SORT_SHORTCUTS.includes(c.sortShortcuts)) c.sortShortcuts = 'pinned';
+    if (!SORT_FILES.includes(c.sortFiles)) c.sortFiles = 'kind';
+    c.bgOpacity = clampNum(c.bgOpacity, 0.1, 0.95, 0.55);
+    c.idleOpacity = clampNum(c.idleOpacity, 0.25, 1, 0.85);
+    c.autoCollapseSec = Math.round(clampNum(c.autoCollapseSec, 3, 600, 15));
+    c.bgImage = typeof c.bgImage === 'string' ? c.bgImage : '';
+    return c;
+  }
+
+  /** 自定义背景文件 → file:// URL（不存在/格式不支持返回 ''） */
+  _bgUrlFor(bgImage) {
+    try {
+      if (!bgImage) return '';
+      const p = String(bgImage);
+      if (!fs.existsSync(p) || !BG_EXTS.includes(path.extname(p).toLowerCase())) return '';
+      const st = fs.statSync(p);
+      if (!st.isFile()) return '';
+      return pathToFileURL(p).href + `?v=${Math.round(st.mtimeMs)}`;
+    } catch (_) { return ''; }
   }
 
   /** 收纳夹是否应当显示：新收纳方式已启用，且至少开启了快捷方式收纳或文件收纳之一 */
@@ -154,6 +192,7 @@ class FolderHost {
       if (!this.win || this.win.isDestroyed()) return;
       this.hwnd = Number(this.win.getNativeWindowHandle().readBigInt64LE(0));
       desktop.attachLauncherOverlay(this.hwnd);
+      this._raiseAboveOtherOverlays();
       this._placeDefault(PANEL_W, 60);
       this.win.showInactive();
       this.shownOnce = true;
@@ -164,6 +203,7 @@ class FolderHost {
       for (const ms of [200, 600, 1500, 3000]) setTimeout(repaint, ms);
       console.log(`[folder] 收纳夹已嵌入桌面 hwnd=${this.hwnd}`);
       setTimeout(() => { if (this.hwnd) desktop.ensureLauncherOverlay(this.hwnd); }, 1500);
+      if (this._pendingMetrics) { const pm = this._pendingMetrics; this._pendingMetrics = null; this._applyMetrics(pm); }
       this.pushConfig();
     });
     this.win.on('closed', () => {
@@ -234,14 +274,32 @@ class FolderHost {
       this._createAsync();
       return;
     }
-    if (this.hwnd && !this.editingFocus) desktop.ensureLauncherOverlay(this.hwnd);
+    if (this.hwnd && !this.editingFocus) {
+      desktop.ensureLauncherOverlay(this.hwnd);
+      this._raiseAboveOtherOverlays();
+    }
   }
 
   repaint() {
     try {
       if (this.win && !this.win.isDestroyed()) {
         this.win.webContents.invalidate();
-        if (this.hwnd) desktop.nudgeWindow(this.hwnd);
+        if (this.hwnd) {
+          desktop.nudgeWindow(this.hwnd);
+          this._raiseAboveOtherOverlays();
+        }
+      }
+    } catch (_) {}
+  }
+
+  /** 把其它桌面覆盖层（音律动效 / 桌面组件等）压到收纳夹下面，保证收纳夹面板显示在最前 */
+  _raiseAboveOtherOverlays() {
+    if (!this.hwnd) return;
+    try {
+      const list = this.getOverlayHwndsBelow ? this.getOverlayHwndsBelow() : null;
+      if (!list || !list.length) return;
+      for (const h of list) {
+        if (h && h !== this.hwnd) desktop.placeBelowWindow(h, this.hwnd);
       }
     } catch (_) {}
   }
@@ -266,13 +324,20 @@ class FolderHost {
     };
     const x = wa.x + Math.round((wa.w - w) / 2);
     const y = wa.y + wa.h - h - Math.round(14 * sf);
+    // ★ 尺寸/位置完全一致时不调用 MoveWindow：MoveWindow 会触发渲染进程 resize →
+    //   渲染页再上报 metrics → 再次 MoveWindow 的无限回环，表现为面板打开后快速频闪。
+    const cur = desktop.getWindowRectScreen(this.hwnd);
+    if (cur && cur.x === x && cur.y === y && cur.w === w && cur.h === h) return;
+    this.metricsMoves++;
     desktop.resizeWindowToScreen(this.hwnd, x, y, w, h);
   }
 
   _applyMetrics(m) {
-    if (!this.win || this.win.isDestroyed() || !this.hwnd) return;
+    if (!this.win || this.win.isDestroyed()) return;
     if (!m || !(m.w > 0) || !(m.h > 0)) return;
+    if (!this.hwnd) { this._pendingMetrics = m; return; }   // 首帧前上报先暂存，挂载就绪后补应用
     const sf = screen.getPrimaryDisplay().scaleFactor || 1;
+    this.metricsCalls++;
     const w = Math.round(m.w * sf);
     const h = Math.round(m.h * sf);
     this._lastSize = { w, h };
@@ -424,12 +489,20 @@ class FolderHost {
         });
       }
       if (!this.win || this.win.isDestroyed()) return;
+      const bgUrl = this._bgUrlFor(cfg.bgImage);
       this.win.webContents.send('folder:config', {
         launcherEnabled: !!lcCfg.enabled,
         fileboxEnabled: !!fbCfg.enabled,
-        sortShortcuts: SORT_SHORTCUTS.includes(cfg.sortShortcuts) ? cfg.sortShortcuts : 'name',
+        sortShortcuts: SORT_SHORTCUTS.includes(cfg.sortShortcuts) ? cfg.sortShortcuts : 'pinned',
         sortFiles: SORT_FILES.includes(cfg.sortFiles) ? cfg.sortFiles : 'kind',
         autoCollapse: cfg.autoCollapse !== false,
+        autoCollapseSec: cfg.autoCollapseSec,
+        style: STYLES.includes(cfg.style) ? cfg.style : 'frosted',
+        bgOpacity: cfg.bgOpacity,
+        idleOpacity: cfg.idleOpacity,
+        bgImage: cfg.bgImage,
+        bgImageName: cfg.bgImage ? path.basename(cfg.bgImage) : '',
+        bgUrl,
         shortcuts,
         items,
       });
@@ -445,10 +518,38 @@ class FolderHost {
     const next = { ...cur, ...(patch || {}) };
     if (patch && patch.sortShortcuts !== undefined && !SORT_SHORTCUTS.includes(patch.sortShortcuts)) next.sortShortcuts = cur.sortShortcuts;
     if (patch && patch.sortFiles !== undefined && !SORT_FILES.includes(patch.sortFiles)) next.sortFiles = cur.sortFiles;
+    if (patch && patch.style !== undefined && !STYLES.includes(patch.style)) next.style = cur.style;
+    if (patch && patch.bgOpacity !== undefined) next.bgOpacity = clampNum(patch.bgOpacity, 0.1, 0.95, cur.bgOpacity);
+    if (patch && patch.idleOpacity !== undefined) next.idleOpacity = clampNum(patch.idleOpacity, 0.25, 1, cur.idleOpacity);
+    if (patch && patch.autoCollapseSec !== undefined) next.autoCollapseSec = Math.round(clampNum(patch.autoCollapseSec, 3, 600, cur.autoCollapseSec));
+    if (patch && patch.bgImage !== undefined) {
+      const bg = String(patch.bgImage || '');
+      next.bgImage = (bg && fs.existsSync(bg) && BG_EXTS.includes(path.extname(bg).toLowerCase())) ? bg : '';
+    }
+    next.__sortMigrated = true;
     this.store.updateSettings({ folder: next });
     this.sync();
     this.schedulePush();
     if (this.onChanged) this.onChanged(next);
+  }
+
+  /** 选择自定义背景图片（支持 PNG / JPG / JPEG / WEBP / BMP / GIF / SVG / AVIF） */
+  async pickBackground() {
+    const parent = (this.win && !this.win.isDestroyed()) ? this.win : undefined;
+    const res = await dialog.showOpenDialog(parent, {
+      title: '选择收纳夹自定义背景图片',
+      properties: ['openFile'],
+      filters: [
+        { name: '图片（PNG / JPG / WEBP / BMP / GIF / SVG / AVIF）', extensions: ['png', 'jpg', 'jpeg', 'webp', 'bmp', 'gif', 'svg', 'avif'] },
+        { name: '所有文件', extensions: ['*'] },
+      ],
+    });
+    if (res.canceled || !res.filePaths.length) return { ok: false, canceled: true };
+    const p = res.filePaths[0];
+    const ext = path.extname(p).toLowerCase();
+    if (!BG_EXTS.includes(ext)) return { ok: false, error: '不支持的图片格式：' + (ext || '未知') };
+    this.applyPatch({ bgImage: p });
+    return { ok: true, path: p };
   }
 
   setSort(zone, sort) {
@@ -526,6 +627,7 @@ class FolderHost {
     ipcMain.on('folder:focus-edit', () => this.focusEdit());
     ipcMain.on('folder:blur-edit', () => this.blurEdit());
     ipcMain.handle('folder:get', () => this.cfg);
+    ipcMain.handle('folder:pick-bg', () => this.pickBackground());
 
     ipcMain.handle('folder:set-sort', (_e, { zone, sort } = {}) => ({ ok: this.setSort(zone, sort) }));
     ipcMain.handle('folder:reorder', (_e, { zone, order } = {}) => ({ ok: this.reorder(zone, order) }));

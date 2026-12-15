@@ -6,7 +6,7 @@
 
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
-![Version](https://img.shields.io/badge/version-1.24.0-7c5cff)
+![Version](https://img.shields.io/badge/version-1.25.0-7c5cff)
 
 ## 官网
 
@@ -15,12 +15,12 @@
 
 ## 下载
 
-**最新版 v1.24.0 安装包**（Windows 10 / 11 · x64 · 约 280 MB · 内置全格式解码器 + 精选壁纸 · GPL-3.0 开源并明确禁止闭源商用）：
+**最新版 v1.25.0 安装包**（Windows 10 / 11 · x64 · 约 280 MB · 内置全格式解码器 + 精选壁纸 · GPL-3.0 开源并明确禁止闭源商用）：
 
-> 本版新增：**一体化「收纳夹」新收纳方式**（像文件夹一样弹出，快捷方式收纳区 + 文件收纳区两个功能区，默认按首字母排序，支持搜索 / 筛选 / 排序 / 拖动自定义排序；默认仍用原转盘与文件收纳区，可一键切换）、**常用快捷方式排序**（列表里 ↑↓ 或拖动调整顺序，打开转盘默认从排在最前的常用 App 开始）、**空闲收起小胶囊移到屏幕中间底部并重做外观**。同时修复**偶现桌面快捷方式无法框选 / 拖动收纳**（拖拽按真实路径收纳并支持 .exe/.bat/.cmd、按名查找补全程序文件与带扩展名显示名、拾取器多屏 DPI 坐标与重试）。
+> 本版更新：**收纳夹界面重构** —— 「快捷方式收纳」「文件收纳」两个功能区按钮移到左侧边框，顶部操作按钮完整显示、点击不裁切；修复**展开后快速频闪**与**音律动效盖在收纳夹前面**；新增**收纳夹外观调节**（毛玻璃 / 液态玻璃 / 半透明、面板与收起图标不透明度、自定义背景图片支持 PNG/JPG/JPEG/WEBP/BMP/GIF/SVG/AVIF）、**闲时自动收起与自定义时长**，重做**收起后的小文件夹图标样式**；常用 App 快捷方式**默认排在最前**。
 
-- 国内加速①：[gh-proxy.com 下载](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.24.0/WallpaperStudio-Setup-1.24.0.exe)
-- 国内加速②：[ghfast.top 下载](https://ghfast.top/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.24.0/WallpaperStudio-Setup-1.24.0.exe)
+- 国内加速①：[gh-proxy.com 下载](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.0/WallpaperStudio-Setup-1.25.0.exe)
+- 国内加速②：[ghfast.top 下载](https://ghfast.top/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.0/WallpaperStudio-Setup-1.25.0.exe)
 - GitHub 直连：[Releases 页面](https://github.com/Alinyu330/wallpaper-studio/releases)（含全部历史版本）
 
 > 已安装旧版？客户端「设置 → 检查更新」即可应用内一键更新，无需重新下载安装包。
@@ -43,7 +43,7 @@
 
 - **桌面快捷方式转盘**（v1.5.0，v1.7.0/v1.8.0 增强，v1.15.0 列表搜索置顶，v1.21.1 重复收纳修复，v1.24.0 常用排序 + 底部胶囊）：快捷方式（.lnk/.url）与程序文件（.exe/.bat/.cmd）以转盘形式收纳在桌面（系统项：控制面板 / 回收站 / 网络 / 此电脑 亦可收纳）— 点击图标即可启动对应 App；按住图标条或拖动条左右拖动即可像转盘一样轮换（带惯性甩动）；拖动 ⋮ 手柄自由摆放位置；同屏数量 4~12 可调；图标取系统真实图标（无空白占位）、垂直倒影、去面板边框更沉浸；空闲自动收起为小胶囊并停靠屏幕中间底部（玻璃质感：图标 + 标签 + 数量），悬停 / 点击展开时默认回到最前、优先显示排在前面的常用 App，不遮挡窗口、不影响壁纸观感；设置页快捷方式列表带搜索栏，输入即过滤，搜到即可点星设为常用排到转盘最前（v1.17.0 修复：搜索不再打断中文输入法组词，命中行点星即生效；v1.18.1 修复搜索栏被键盘焦点抢占导致无法输入的问题）
 
-- **一体化「收纳夹」新收纳方式**（v1.24.0 新增）：设置页顶部一键开关（默认关闭、保留原转盘与文件收纳区），桌面改用像文件夹一样的收纳夹 — 分「快捷方式收纳区」与「文件收纳区」两个功能区，共用原有收纳数据；快捷方式默认按首字母排序，支持搜索栏、筛选、字母筛选、多种排序与拖动自定义排序；支持一键收纳 / 框选收纳 / 添加 / 移除恢复 / 全部恢复与桌面拖拽自动分流
+- **一体化「收纳夹」新收纳方式**（v1.24.0 新增，v1.25.0 界面/外观升级）：设置页顶部一键开关（默认关闭、保留原转盘与文件收纳区），桌面改用像文件夹一样的收纳夹 — 左侧边框放「快捷方式收纳」「文件收纳」两个功能区按钮，顶部框选 / 一键收纳 / 添加 / 全部恢复按钮完整显示；常用 App 默认排最前，支持搜索栏、筛选、字母筛选、多种排序与拖动自定义排序；支持毛玻璃 / 液态玻璃 / 半透明样式、面板与收起图标不透明度、自定义背景图片（PNG/JPG/JPEG/WEBP/BMP/GIF/SVG/AVIF）、闲时自动收起与自定义时长；支持一键收纳 / 框选收纳 / 添加 / 移除恢复 / 全部恢复与桌面拖拽自动分流
 
 - **桌面文件收纳区**（v1.8.0 新增，v1.9.0 重构，v1.13.0 支持全部文件类型与空文件夹，v1.24.0 并入收纳夹体系）：桌面上的任意普通文件（含 0 字节空文件、无扩展名与未知类型）与文件夹收进独立浮层，与快捷方式转盘职责分离 — 文件夹 / 文件自动分组排列（支持按名称 / 修改时间 / 手动排序），网格列数与面板透明度可调；文件名完整两行显示；空闲先转半透明毛玻璃、再收缩为单个文件图标，悬停自动展开、点击弹出收纳内容；面板镜像倒影与调色可调；收纳的文件与空文件夹移动隐藏（可一键恢复），非空文件夹仅登记引用不移动内容、点开即进入文件夹；支持自由拖动与九宫格快捷定位
 
@@ -93,6 +93,7 @@
 
 | 版本 | 国内加速下载 | GitHub 直连 |
 |---|---|---|
+| v1.25.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.0/WallpaperStudio-Setup-1.25.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.0/WallpaperStudio-Setup-1.25.0.exe) |
 | v1.24.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.24.0/WallpaperStudio-Setup-1.24.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.24.0/WallpaperStudio-Setup-1.24.0.exe) |
 | v1.23.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.23.0/WallpaperStudio-Setup-1.23.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.23.0/WallpaperStudio-Setup-1.23.0.exe) |
 | v1.22.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.22.0/WallpaperStudio-Setup-1.22.0.exe) |
@@ -134,6 +135,30 @@
 | v1.1.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.1.0/WallpaperStudio-Setup-1.1.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.1.0/WallpaperStudio-Setup-1.1.0.exe) |
 
 > 各版本更新内容见下方「新增功能与修复问题」分节与 [官网更新日志](https://wallpaper-studio.pages.dev/#changelog)；更早版本（v1.0.0）见 [Releases 页面](https://github.com/Alinyu330/wallpaper-studio/releases)。
+
+## v1.25.0 收纳夹布局与外观升级、频闪/Z 序修复
+
+**新增功能 / 改进**
+
+- **收纳夹布局重构** —— 「快捷方式收纳」与「文件收纳」两个功能区按钮从顶部移到收纳夹**左侧边框**（含数量徽标、当前区高亮），面板加宽到 900px，顶部「框选收纳 / 一键收纳 / ＋ 添加 / 全部恢复 / ✕」按钮全部完整显示、可正常点击且不裁切；右侧标题随功能区切换为「快捷方式收纳区 / 文件收纳区」
+- **收纳夹外观调节**（设置 → 快捷方式 / 文件收纳页「收纳夹外观与行为」，两处控件同步）—— 支持**毛玻璃 / 液态玻璃 / 半透明**三种玻璃样式；**面板底色不透明度** 10%~95%、**收起小图标不透明度** 25%~100% 滑杆实时生效；**自定义背景图片**支持 PNG / JPG / JPEG / WEBP / BMP / GIF / SVG / AVIF，可一键选择与清除（面板与收起图标同步生效）
+- **修复收起后的图标样式** —— 重新设计桌面小文件夹胶囊：自适应宽度（188~268px）、图标 / 标题 / 数量摘要完整显示不裁切，随所选玻璃样式与不透明度变化，悬停高亮、点击展开
+- **闲时自动收起可自定义** —— 收纳夹新增「闲时自动收起」开关与收起时长（3~600 秒，默认 15 秒）；无操作超时自动收回小图标，关闭开关后保持展开；调参时重新计时不会误收
+- **常用 App 默认排在最前** —— 收纳夹快捷方式默认排序改为「常用优先」（收藏的常用 App 排在最前，其余按首字母）；已保存的旧默认「首字母」配置一次性迁移为常用优先，之后手动选择的排序保持不变
+
+**修复问题**
+
+- **收纳夹点开后快速频闪** —— 根因是尺寸上报与窗口移动形成回环：渲染页每次渲染都重发同一尺寸 → 主进程 `MoveWindow` → 再次触发渲染页 resize → 再上报。现渲染页对相同「展开态 + 尺寸」去重，主进程定位时发现窗口矩形完全一致直接跳过；hwnd 就绪前的首次尺寸上报先暂存、挂载后再补应用，面板展开后窗口稳定不闪烁
+- **音律动效显示在收纳夹前面** —— 覆盖层按挂载顺序叠放，后创建的收纳夹会落到已有音律动效 / 组件窗口下面。新增 Z 序校正，把其它覆盖层窗口压到收纳夹之下（仍位于普通应用窗口下方），并在窗口创建、看门狗与周期重绘时持续重申
+- **左侧按钮文字被截断** —— 收纳夹左侧栏加宽到 176px，按钮完整显示「快捷方式收纳 / 文件收纳」与数量徽标
+
+**测试**
+
+- 收纳夹渲染页 67/67（左侧按钮位于边框内且文本不截断、顶部 5 个按钮完整显示 + 命中测试可点击、默认常用优先、搜索/筛选/字母/排序/拖动、三种样式与透明度变量、自定义背景、自定义 3 秒自动收起、尺寸去重）
+- 设置页渲染 39/39（两处外观控件同步、样式/两个透明度滑杆/自动收起开关/时长钳制/背景选择与清除落盘）
+- 核心逻辑隔离 37/37（默认值与迁移、外观参数钳制与落盘、file:// 背景 URL、计时/背景/样式校验）
+- 真机联调（真实 main.js）45/45（面板 900 宽居中、2 秒内 MoveWindow 增量 ≤1 无频闪、音律动效开启后收纳夹仍在它之上、外观/背景落盘并实时生效、排序切换、3 秒自动收起、常用排序、关新方式恢复转盘）
+- 既有回归：转盘胶囊 20/20、设置页 69/69（0 控制台错误）；完整真机冒烟仍受本机测试沙箱屏蔽 reg.exe 限制未跑完，主进程链路由联调测试覆盖
 
 ## v1.24.0 一体化收纳夹、常用排序、底部胶囊与收纳修复
 

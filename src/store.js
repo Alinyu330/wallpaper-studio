@@ -61,9 +61,14 @@ const DEFAULT_CONFIG = {
     },
     folder: {                   // 新收纳方式：一体化「收纳夹」（快捷方式 + 文件两个功能区）
       enabled: false,           // 关闭 = 使用原有转盘 / 文件收纳区（默认）；开启 = 改用收纳夹窗口
-      sortShortcuts: 'name',    // 快捷方式排序：name 首字母 A→Z（默认）/ nameDesc Z→A / pinned 常用优先 / recent 最近添加 / manual 自定义拖动
+      sortShortcuts: 'pinned',  // 快捷方式排序：pinned 常用优先（默认）/ name 首字母 A→Z / nameDesc Z→A / recent 最近添加 / manual 自定义拖动
       sortFiles: 'kind',        // 文件排序：kind 类型分类 / name 名称 / mtime 时间 / manual 手动
       autoCollapse: true,       // 面板空闲后收回为桌面小图标
+      autoCollapseSec: 15,      // 闲时自动收起时长（秒，3~600）
+      style: 'frosted',         // 玻璃样式：frosted 毛玻璃 / liquid 液态玻璃 / none 半透明
+      bgOpacity: 0.55,          // 面板底色不透明度（0.1~0.95）
+      idleOpacity: 0.85,        // 收起小图标不透明度（0.25~1）
+      bgImage: '',              // 自定义背景图片路径（png/jpg/jpeg/webp/bmp/gif/svg）
     },
     performance: {
       fullscreenPause: true,    // 性能：全屏应用时自动暂停视频壁纸
@@ -200,10 +205,16 @@ class Store {
             ...((raw.settings || {}).filebox || {}),
             items: (((raw.settings || {}).filebox || {}).items) || [],
           },
-          folder: {
-            ...DEFAULT_CONFIG.settings.folder,
-            ...((raw.settings || {}).folder || {}),
-          },
+          folder: (() => {
+            const rf = (raw.settings || {}).folder || {};
+            const f = { ...DEFAULT_CONFIG.settings.folder, ...rf };
+            // v1.25.0 迁移：旧版默认「首字母」→ 新版默认「常用优先」；只迁移一次，之后用户手动选首字母不再被改回
+            if (!rf.__sortMigrated) {
+              if (!rf.sortShortcuts || rf.sortShortcuts === 'name') f.sortShortcuts = 'pinned';
+              f.__sortMigrated = true;
+            }
+            return f;
+          })(),
           performance: { ...DEFAULT_CONFIG.settings.performance, ...((raw.settings || {}).performance || {}) },
           // v1.17.1 移除「保持透视」：合并旧配置时丢弃残留的 locked 字段
           tunePeek: { ...DEFAULT_CONFIG.settings.tunePeek, ...((raw.settings || {}).tunePeek || {}), locked: undefined },

@@ -3117,8 +3117,159 @@ function syncFolderModeUi() {
 async function loadFolderCfg() {
   try { folderCfg = await window.api.getFolderConfig(); } catch (_) { folderCfg = { enabled: false }; }
   syncFolderModeUi();
+  syncFolderAppearanceUi();
 }
+
+// 收纳夹外观与行为：毛玻璃 / 液态玻璃 / 半透明、面板与收起图标不透明度、自定义背景（多格式）、闲时自动收起与时长
+function syncFolderAppearanceUi() {
+  const f = folderCfg || {};
+  const style = ['frosted', 'liquid', 'none'].includes(f.style) ? f.style : 'frosted';
+  const bgOp = Math.round((Number.isFinite(Number(f.bgOpacity)) ? Number(f.bgOpacity) : 0.55) * 100);
+  const idleOp = Math.round((Number.isFinite(Number(f.idleOpacity)) ? Number(f.idleOpacity) : 0.85) * 100);
+  const auto = f.autoCollapse !== false;
+  const sec = Math.round(Number.isFinite(Number(f.autoCollapseSec)) ? Number(f.autoCollapseSec) : 15);
+  const bgName = f.bgImage ? String(f.bgImage).split(/[\\/]/).pop() : '';
+  $$('.folder-appearance-host').forEach((host) => {
+    host.querySelectorAll('.fa-style button').forEach((b) => b.classList.toggle('active', b.dataset.fstyle === style));
+    const op = host.querySelector('.fa-op');
+    if (op && document.activeElement !== op) op.value = String(bgOp);
+    const opv = host.querySelector('.fa-op-val');
+    if (opv) opv.textContent = bgOp + '%';
+    const idle = host.querySelector('.fa-idle');
+    if (idle && document.activeElement !== idle) idle.value = String(idleOp);
+    const idleV = host.querySelector('.fa-idle-val');
+    if (idleV) idleV.textContent = idleOp + '%';
+    const ac = host.querySelector('.fa-autocollapse');
+    if (ac) ac.checked = auto;
+    const secEl = host.querySelector('.fa-collapse-sec');
+    if (secEl && document.activeElement !== secEl) secEl.value = String(sec);
+    const secRow = host.querySelector('.fa-sec-row');
+    if (secRow) secRow.style.opacity = auto ? '1' : '0.45';
+    const bgSub = host.querySelector('.fa-bg-name');
+    if (bgSub) {
+      bgSub.textContent = bgName
+        ? `当前背景：${bgName}（支持 PNG / JPG / JPEG / WEBP / BMP / GIF / SVG / AVIF）`
+        : '未选择背景图片（使用玻璃底色）· 支持 PNG / JPG / JPEG / WEBP / BMP / GIF / SVG / AVIF';
+    }
+    const clr = host.querySelector('.fa-bg-clear');
+    if (clr) clr.disabled = !bgName;
+  });
+}
+
+function buildFolderAppearance(host) {
+  if (!host || host.dataset.built) return;
+  host.dataset.built = '1';
+  host.innerHTML = `
+    <div class="switch-row">
+      <div>
+        <div class="row-title">玻璃样式</div>
+        <div class="row-sub">毛玻璃柔和模糊 / 液态玻璃更厚模糊 + 高光描边 / 半透明不做实时模糊（最省性能）</div>
+      </div>
+      <div class="seg fa-style">
+        <button data-fstyle="frosted">毛玻璃</button>
+        <button data-fstyle="liquid">液态玻璃</button>
+        <button data-fstyle="none">半透明</button>
+      </div>
+    </div>
+    <div class="switch-row">
+      <div>
+        <div class="row-title">面板底色不透明度 <span class="title-hint fa-op-val"></span></div>
+        <div class="row-sub">收纳夹展开面板的底色深浅（10%~95%）：调低更透、调高更沉稳</div>
+      </div>
+      <input type="range" class="fa-op" min="10" max="95" step="5" style="width:150px">
+    </div>
+    <div class="switch-row">
+      <div>
+        <div class="row-title">收起图标不透明度 <span class="title-hint fa-idle-val"></span></div>
+        <div class="row-sub">收起成桌面小文件夹胶囊时的整体不透明度（25%~100%）</div>
+      </div>
+      <input type="range" class="fa-idle" min="25" max="100" step="5" style="width:150px">
+    </div>
+    <div class="switch-row">
+      <div>
+        <div class="row-title">自定义背景</div>
+        <div class="row-sub fa-bg-name"></div>
+      </div>
+      <div class="fa-bg-actions">
+        <button class="btn small fa-bg-pick">选择图片…</button>
+        <button class="btn ghost small fa-bg-clear">清除背景</button>
+      </div>
+    </div>
+    <label class="switch-row">
+      <div>
+        <div class="row-title">闲时自动收起</div>
+        <div class="row-sub">收纳夹展开后长时间无操作自动收回为桌面小图标；关闭后保持展开</div>
+      </div>
+      <span class="switch"><input type="checkbox" class="fa-autocollapse"><i></i></span>
+    </label>
+    <div class="switch-row fa-sec-row">
+      <div>
+        <div class="row-title">自动收起时长</div>
+        <div class="row-sub">无操作多少秒后自动收起（3~600 秒，可直接输入）</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px">
+        <input type="number" class="fa-collapse-sec" min="3" max="600" step="1" style="width:76px"> 秒
+      </div>
+    </div>`;
+  host.querySelectorAll('.fa-style button').forEach((b) => {
+    b.addEventListener('click', async () => {
+      const style = b.dataset.fstyle;
+      folderCfg = { ...(folderCfg || {}), style };
+      syncFolderAppearanceUi();
+      await window.api.updateFolderConfig({ style });
+    });
+  });
+  const op = host.querySelector('.fa-op');
+  op.addEventListener('input', () => {
+    const v = Math.round(+op.value) / 100;
+    folderCfg = { ...(folderCfg || {}), bgOpacity: v };
+    host.querySelector('.fa-op-val').textContent = Math.round(v * 100) + '%';
+    window.api.updateFolderConfig({ bgOpacity: v });
+    syncFolderAppearanceUi();
+  });
+  const idle = host.querySelector('.fa-idle');
+  idle.addEventListener('input', () => {
+    const v = Math.round(+idle.value) / 100;
+    folderCfg = { ...(folderCfg || {}), idleOpacity: v };
+    host.querySelector('.fa-idle-val').textContent = Math.round(v * 100) + '%';
+    window.api.updateFolderConfig({ idleOpacity: v });
+    syncFolderAppearanceUi();
+  });
+  const ac = host.querySelector('.fa-autocollapse');
+  ac.addEventListener('change', async () => {
+    folderCfg = { ...(folderCfg || {}), autoCollapse: !!ac.checked };
+    syncFolderAppearanceUi();
+    await window.api.updateFolderConfig({ autoCollapse: !!ac.checked });
+  });
+  const sec = host.querySelector('.fa-collapse-sec');
+  const applySec = async () => {
+    let v = Math.round(parseFloat(sec.value));
+    if (!Number.isFinite(v)) v = 15;
+    v = Math.min(600, Math.max(3, v));
+    sec.value = v;
+    folderCfg = { ...(folderCfg || {}), autoCollapseSec: v };
+    syncFolderAppearanceUi();
+    await window.api.updateFolderConfig({ autoCollapseSec: v });
+  };
+  sec.addEventListener('change', applySec);
+  sec.addEventListener('keydown', (e) => { if (e.key === 'Enter') { applySec(); sec.blur(); } });
+  host.querySelector('.fa-bg-pick').addEventListener('click', async () => {
+    try {
+      const r = await window.api.pickFolderBg();
+      if (r && r.ok) { await loadFolderCfg(); toast('已设置收纳夹自定义背景'); }
+      else if (r && r.error) toast(r.error, 'error');
+    } catch (_) { toast('选择背景图片失败', 'error'); }
+  });
+  host.querySelector('.fa-bg-clear').addEventListener('click', async () => {
+    await window.api.updateFolderConfig({ bgImage: '' });
+    await loadFolderCfg();
+    toast('已清除自定义背景');
+  });
+}
+
 function bindFolderMode() {
+  $$('.folder-appearance-host').forEach(buildFolderAppearance);
+  syncFolderAppearanceUi();
   $$('.folder-enabled-toggle').forEach((el) => {
     el.addEventListener('change', async (e) => {
       const on = !!e.target.checked;
@@ -3892,7 +4043,7 @@ async function renderAboutVersion() {
     const v = await window.api.getAppVersion();
     const el = $('#about-version');
     if (el && v) {
-      el.innerHTML = `壁纸工坊 <b>v${v}</b> — 一体化收纳夹（快捷方式 + 文件）· 常用快捷方式排序 · 静态 / 动态 / 网页 / EXE 壁纸 · 平滑轮换过渡 · 音律动效 · 桌面组件 · 快捷方式收纳转盘 · 桌面与锁屏`;
+      el.innerHTML = `壁纸工坊 <b>v${v}</b> — 一体化收纳夹（快捷方式 + 文件 · 外观样式与自定义背景 · 闲时自动收起）· 常用 App 默认排最前 · 静态 / 动态 / 网页 / EXE 壁纸 · 平滑轮换过渡 · 音律动效 · 桌面组件 · 快捷方式收纳转盘 · 桌面与锁屏`;
     }
   } catch (_) { /* 静态兜底文本已在 HTML 中 */ }
 }
