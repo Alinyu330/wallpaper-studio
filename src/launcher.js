@@ -517,9 +517,14 @@ class LauncherHost {
     return moved;
   }
 
-  /** 应用配置（设置页/托盘调用）。关闭功能 = 恢复全部收纳项并清空转盘 */
-  applyPatch(patch) {
-    const cur = this.cfg;
+  /**
+   * 应用配置（设置页/托盘调用）。关闭功能 = 恢复全部收纳项并清空转盘
+   * @param {object} patch
+   * @param {object} [prevCfg] 变更前的配置快照（settings:update 会先写 store 再调 applyPatch，
+   *        不传的话 this.cfg 已是新值，wasEnabled 会误判成 false → 关闭功能不恢复内容）
+   */
+  applyPatch(patch, prevCfg) {
+    const cur = prevCfg ? { ...prevCfg } : this.cfg;
     const wasEnabled = !!cur.enabled;
     const next = { ...cur, ...patch };
     if (ORIENTATIONS.includes(patch.orientation)) next.orientation = patch.orientation;
@@ -536,7 +541,10 @@ class LauncherHost {
       next.x = null;
       next.y = null;
     }
-    if (wasEnabled && next.enabled === false) {
+    // 一体化收纳夹（新收纳方式）开启时，转盘/文件收纳区开关只是「功能区是否显示」，
+    // 关闭它不能把已收纳内容恢复到桌面/清空（内容仍由收纳夹管理，重新打开开关即恢复显示）。
+    const folderModeOn = !!(this.store.settings.folder && this.store.settings.folder.enabled);
+    if (wasEnabled && next.enabled === false && !folderModeOn) {
       // 关闭功能：已收纳的快捷方式移回桌面原位置（恢复显示），转盘清空。
       // 恢复失败项保留记录（文件仍在保管目录），下次"全部恢复"可重试，
       // 修复"关闭后不能全部恢复"（失败项被直接清空、永久失联）。

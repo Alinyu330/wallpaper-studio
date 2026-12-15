@@ -35,6 +35,7 @@ const SetWindowLongPtrW = user32.func('SetWindowLongPtrW', 'intptr_t', ['intptr_
 const SetLayeredWindowAttributes = user32.func('SetLayeredWindowAttributes', 'int', ['intptr_t', 'uint32', 'uint8', 'uint32']);
 const ShowWindow = user32.func('ShowWindow', 'int', ['intptr_t', 'int32_t']);
 const GetAncestor = user32.func('GetAncestor', 'intptr_t', ['intptr_t', 'uint32_t']);
+const GetParent = user32.func('GetParent', 'intptr_t', ['intptr_t']);
 const GetWindowThreadProcessId = user32.func(
   'GetWindowThreadProcessId', 'uint32_t', ['intptr_t', koffi.out(koffi.pointer('uint32_t'))]
 );
@@ -84,6 +85,7 @@ const GWL_STYLE = -16;
 const GA_PARENT = 1;
 const SW_HIDE = 0;
 const SW_SHOW = 5;
+const SW_SHOWNA = 4;   // 显示但不激活（覆盖层绝不能抢前台）
 const HWND_TOP = 0;
 const HWND_BOTTOM = 1;
 const SWP_NOSIZE = 0x0001;
@@ -695,14 +697,20 @@ function attachLauncherOverlay(hwnd) {
   // 脱离 Progman 父子关系（原本就是顶层时 SetParent(hwnd,0) 无副作用）
   SetParent(hwnd, 0);
   placeAboveProgman(hwnd);
-  ShowWindow(hwnd, SW_SHOW);
+  // ★ SW_SHOWNA：只显示不激活。覆盖层（转盘/收纳区/收纳夹/组件）绝不能抢前台，
+  //   否则主窗焦点守卫会与之互相抢焦点（表现为收纳夹频繁闪动、输入被打断）。
+  ShowWindow(hwnd, SW_SHOWNA);
   return true;
 }
 
 /** 看门狗：覆盖层仍是顶层窗口且位于桌面带正上方（不改动位置/尺寸） */
 function ensureLauncherOverlay(hwnd) {
   if (!hwnd || !IsWindow(hwnd)) return 'dead';
-  const parent = Number(BigIntAsInt(GetAncestor(hwnd, GA_PARENT)));
+  // ★ 必须用 GetParent 判断是否还有父宿主：顶层窗口的 GetAncestor(GA_PARENT) 会返回
+  //   桌面窗口（非 0），旧判断恒真 → 每次看门狗/焦点回调都误判成「残留子窗口」并
+  //   重跑 attachLauncherOverlay（内部 ShowWindow 会激活窗口）→ 覆盖层反复抢前台，
+  //   与主窗焦点守卫形成高频拉锯（收纳夹持续闪动、无法操作）。
+  const parent = Number(BigIntAsInt(GetParent(hwnd)));
   if (parent) {
     // 意外成为子窗口（旧版本残留/外部干预）→ 重新转顶层
     attachLauncherOverlay(hwnd);
@@ -724,7 +732,7 @@ function moveWindowToScreen(hwnd, x, y) {
     if (!GetWindowRect(hwnd, r)) return false;
     const w = r[2] - r[0];
     const h = r[3] - r[1];
-    const host = Number(BigIntAsInt(GetAncestor(hwnd, GA_PARENT)));
+    const host = Number(BigIntAsInt(GetParent(hwnd)));
     const pt = { x: Math.round(x), y: Math.round(y) };
     if (host) DScreenToClient(host, pt);
     return !!MoveWindow(hwnd, pt.x, pt.y, w, h, 1);
@@ -735,7 +743,7 @@ function moveWindowToScreen(hwnd, x, y) {
 function resizeWindowToScreen(hwnd, x, y, w, h) {
   if (!hwnd || !IsWindow(hwnd)) return false;
   return pmv2(() => {
-    const host = Number(BigIntAsInt(GetAncestor(hwnd, GA_PARENT)));
+    const host = Number(BigIntAsInt(GetParent(hwnd)));
     const pt = { x: Math.round(x), y: Math.round(y) };
     if (host) DScreenToClient(host, pt);
     return !!MoveWindow(hwnd, pt.x, pt.y, Math.round(w), Math.round(h), 1);

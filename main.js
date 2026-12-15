@@ -420,6 +420,30 @@ function syncFolderMode() {
   }
 }
 
+/**
+ * 收纳夹模式自愈：新收纳方式开启时，如果某个功能区有收纳数据但它的开关处于关闭
+ * （例如用户把新收纳方式里的「启用快捷方式转盘」当成旧入口关掉 / 历史升级遗留），
+ * 收纳夹左侧就会整个少掉一个功能区（表现为「快捷方式功能区没有了」）。
+ * 有数据就自动把开关补开（不动内容、不恢复/移动文件），并清掉旧的「未开启」状态。
+ */
+function healFolderZoneEnable() {
+  const s = store && store.settings;
+  if (!s || !(s.folder && s.folder.enabled)) return false;
+  const lc = s.launcher || {};
+  const fb = s.filebox || {};
+  const patch = {};
+  if (!lc.enabled && ((lc.shortcuts || []).length > 0 || (lc.boxed || []).length > 0)) {
+    patch.launcher = { ...lc, enabled: true };
+  }
+  if (!fb.enabled && (fb.items || []).length > 0) {
+    patch.filebox = { ...fb, enabled: true };
+  }
+  if (!Object.keys(patch).length) return false;
+  store.updateSettings(patch);
+  console.log(`[folder] 收纳夹模式下检测到收纳内容但功能区开关被关闭（${Object.keys(patch).join(' / ')}）→ 已自动恢复开启`);
+  return true;
+}
+
 /** 设置更新统一入口（IPC settings:update 与调试端点共用） */
 function applySettingsUpdate(patch) {
   // widgets 深合并（items 单项更新；item 内字段也合并，防止局部补丁
@@ -502,6 +526,10 @@ function applySettingsUpdate(patch) {
   // videoResCap/videoCacheMb 是 mpv 启动期参数（变了必须重启引擎），
   // gpuAccel 更是 app ready 前才生效（变了必须重启应用）
   const perfBefore = { ...(store.settings.performance || {}) };
+  // 关闭功能区时 applyPatch 需要「变更前」的开关状态判断是否执行恢复/清空；
+  // store.updateSettings 会先改写 settings，故这里先留快照传给 applyPatch。
+  const prevLauncherCfg = { ...(store.settings.launcher || {}) };
+  const prevFileboxCfg = { ...(store.settings.filebox || {}) };
   store.updateSettings(patch);
   if (patch.autoStart !== undefined) {
     applyAutoStartSetting(!!patch.autoStart);
@@ -513,10 +541,15 @@ function applySettingsUpdate(patch) {
   const useFolderNow = !!(store.settings.folder && store.settings.folder.enabled);
   if (launcherHost) launcherHost.suppressed = useFolderNow;
   if (fileboxHost) fileboxHost.suppressed = useFolderNow;
-  if (launcherPatch && launcherHost) launcherHost.applyPatch(launcherPatch);
-  if (fileboxPatch && fileboxHost) fileboxHost.applyPatch(fileboxPatch);
+  if (launcherPatch && launcherHost) launcherHost.applyPatch(launcherPatch, prevLauncherCfg);
+  if (fileboxPatch && fileboxHost) fileboxHost.applyPatch(fileboxPatch, prevFileboxCfg);
   if (folderPatch && folderHost) folderHost.applyPatch(folderPatch);
   if (launcherPatch || fileboxPatch || folderPatch) syncFolderMode();
+  // 切换到收纳夹模式时：有收纳数据的功能区若开关关着 → 自动补开（避免功能区整块消失）
+  if (useFolderNow && healFolderZoneEnable()) {
+    notifyMain('settings:sync', store.settings);
+    if (folderHost) folderHost.sync();
+  }
   if (patch.wallpaperPaused !== undefined) setWallpaperPaused(patch.wallpaperPaused);
   if (patch.hotkeyPause !== undefined) applyHotkeySetting();
   if (patch.smoothLoop !== undefined && videoEngine) videoEngine.setSmoothLoop(patch.smoothLoop);
@@ -1215,6 +1248,7 @@ function notifyMain(channel, payload) {
 // （前台若是外部程序 = 用户主动切走，尊重不动），立即把前台还给客户端。
 // 与桌面看板编辑的焦点守卫（widgets-host）是同一套思路，这里补上客户端这一侧。
 let mainFocusGuardTimer = null;
+let mainFocusReclaims = 0;   // 诊断：主窗被本应用覆盖层抢走前台后抢回的次数（/state 暴露）
 
 /** 本应用全部「桌面覆盖层」窗口的 HWND（这些窗口不承载用户输入） */
 function ownOverlayHwnds() {
@@ -1263,6 +1297,7 @@ function setupMainWindowFocusGuard() {
     let h = 0;
     try { h = Number(mainWindow.getNativeWindowHandle().readBigInt64LE(0)); } catch (_) {}
     if (!h || h === fg) return;
+    mainFocusReclaims++;
     console.log(`[focus] 客户端前台被本应用覆盖层抢占（hwnd=${fg}），已抢回`);
     desktop.forceForeground(h);
     try { mainWindow.webContents.focus(); } catch (_) {}
@@ -1275,7 +1310,8 @@ function setupMainWindowFocusGuard() {
     if (mainFocusGuardTimer) { clearTimeout(mainFocusGuardTimer); mainFocusGuardTimer = null; }
     // 客户端获得焦点 = 用户切回客户端：结束桌面覆盖层（看板 / 收纳夹搜索框）的编辑会话
     try { widgetsHost?.exitBoardEditing('客户端窗口获得焦点'); } catch (_) {}
-    try { folderHost?.blurEdit(); } catch (_) {}
+    // 仅在收纳夹处于搜索编辑态时收尾（避免每次主窗聚焦都触碰覆盖层窗口状态）
+    try { if (folderHost && folderHost.editingFocus) folderHost.blurEdit(); } catch (_) {}
   });
 }
 
@@ -1468,6 +1504,17 @@ function setupIpc() {
         // 组件输入状态诊断：inputOn/rects 数/编辑焦点/光标位置与命中；
         // 音律动效另有 hoverOn/hoverLast（鼠标交互位置推送的实况，见 widgets-host._pushAvHover）
         const out = { cursor: desktop.getCursorPos(), avizPerfPaused: !!widgetsHost.avizPerfPaused, parts: {} };
+        try {
+          let mh = 0;
+          if (mainWindow && !mainWindow.isDestroyed()) mh = Number(mainWindow.getNativeWindowHandle().readBigInt64LE(0));
+          out.focus = {
+            mainHwnd: mh,
+            fg: desktop.getForegroundHwnd(),
+            mainFocused: !!(mainWindow && !mainWindow.isDestroyed() && mainWindow.isFocused()),
+            mainVisible: !!(mainWindow && !mainWindow.isDestroyed() && mainWindow.isVisible()),
+            reclaims: mainFocusReclaims,
+          };
+        } catch (_) {}
         try {
           const pd = screen.getPrimaryDisplay();
           out.display = { workArea: pd.workArea, bounds: pd.bounds, scaleFactor: pd.scaleFactor };
@@ -1924,6 +1971,8 @@ if (gotLock) {
       console.error('[main] 数据自愈调用异常:', err && err.message);
     }
     store = new Store();
+    // 收纳夹模式下自愈被关闭的功能区开关（有收纳内容就必须显示对应功能区）
+    healFolderZoneEnable();
     seedBuiltinWallpapers();
     // 首帧视频 spawn 前就要拿到档位（hwdec / 帧率上限 / 分辨率天花板 / demuxer 缓存）
     setGlobalPerf(store.settings.performance || {});

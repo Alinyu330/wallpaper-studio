@@ -1,31 +1,24 @@
-# v1.25.0 更新内容
+# v1.25.1 更新内容
 
 ## 本版下载（Windows 10 / 11 · x64 · 约 280 MB · 内置全格式解码器 + 精选壁纸）
 
-- 国内加速①（gh-proxy.com）：[WallpaperStudio-Setup-1.25.0.exe](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.0/WallpaperStudio-Setup-1.25.0.exe)
-- 国内加速②（ghfast.top）：[WallpaperStudio-Setup-1.25.0.exe](https://ghfast.top/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.0/WallpaperStudio-Setup-1.25.0.exe)
-- GitHub 直连：[WallpaperStudio-Setup-1.25.0.exe](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.0/WallpaperStudio-Setup-1.25.0.exe)
+- 国内加速①（gh-proxy.com）：[WallpaperStudio-Setup-1.25.1.exe](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.1/WallpaperStudio-Setup-1.25.1.exe)
+- 国内加速②（ghfast.top）：[WallpaperStudio-Setup-1.25.1.exe](https://ghfast.top/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.1/WallpaperStudio-Setup-1.25.1.exe)
+- GitHub 直连：[WallpaperStudio-Setup-1.25.1.exe](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.1/WallpaperStudio-Setup-1.25.1.exe)
 - 已安装旧版？客户端「设置 → 检查更新」可应用内一键更新，无需重新下载安装包。
 
-## v1.25.0 收纳夹布局与外观升级、频闪/Z 序修复
-
-**新增功能 / 改进**
-
-- **收纳夹布局重构** —— 「快捷方式收纳」与「文件收纳」两个功能区按钮从顶部移到收纳夹**左侧边框**（含数量徽标、当前区高亮），面板加宽到 900px，顶部「框选收纳 / 一键收纳 / ＋ 添加 / 全部恢复 / ✕」按钮全部完整显示、可正常点击且不裁切；右侧标题随功能区切换为「快捷方式收纳区 / 文件收纳区」
-- **收纳夹外观调节**（设置 → 快捷方式 / 文件收纳页「收纳夹外观与行为」，两处控件同步）—— 支持**毛玻璃 / 液态玻璃 / 半透明**三种玻璃样式；**面板底色不透明度** 10%~95%、**收起小图标不透明度** 25%~100% 滑杆实时生效；**自定义背景图片**支持 PNG / JPG / JPEG / WEBP / BMP / GIF / SVG / AVIF，可一键选择与清除（面板与收起图标同步生效）
-- **修复收起后的图标样式** —— 重新设计桌面小文件夹胶囊：自适应宽度（188~268px）、图标 / 标题 / 数量摘要完整显示不裁切，随所选玻璃样式与不透明度变化，悬停高亮、点击展开
-- **闲时自动收起可自定义** —— 收纳夹新增「闲时自动收起」开关与收起时长（3~600 秒，默认 15 秒）；无操作超时自动收回小图标，关闭开关后保持展开；调参时重新计时不会误收
-- **常用 App 默认排在最前** —— 收纳夹快捷方式默认排序改为「常用优先」（收藏的常用 App 排在最前，其余按首字母）；已保存的旧默认「首字母」配置一次性迁移为常用优先，之后手动选择的排序保持不变
+## v1.25.1 修复收纳夹频繁闪动、快捷方式功能区消失与文件「不见」
 
 **修复问题**
 
-- **收纳夹点开后快速频闪** —— 根因是尺寸上报与窗口移动形成回环：渲染页每次渲染都重发同一尺寸 → 主进程 MoveWindow → 再次触发渲染页 resize → 再上报。现渲染页对相同「展开态 + 尺寸」去重，主进程定位时发现窗口矩形完全一致直接跳过；hwnd 就绪前的首次尺寸上报先暂存、挂载后再补应用，面板展开后窗口稳定不闪烁
-- **音律动效显示在收纳夹前面** —— 覆盖层按挂载顺序叠放，后创建的收纳夹会落到已有音律动效 / 组件窗口下面。新增 Z 序校正，把其它覆盖层窗口压到收纳夹之下（仍位于普通应用窗口下方），并在窗口创建、看门狗与周期重绘时持续重申
-- **左侧按钮文字被截断** —— 收纳夹左侧栏加宽到 176px，按钮完整显示「快捷方式收纳 / 文件收纳」与数量徽标
+- **收纳夹偶现频繁闪动、无法正常使用** —— 根因：`ensureLauncherOverlay` 用 `GetAncestor(GA_PARENT)` 判断「是否残留子窗口」，顶层窗口该调用恒返回桌面窗口（非 0）→ 每次看门狗 / 主窗聚焦收尾都被误判为残留子窗口并重跑 `attachLauncherOverlay`（内部 `ShowWindow` 会激活窗口）→ 覆盖层反复抢前台，与主窗焦点守卫形成 ~92ms 高频拉锯（`engine.log` 每秒十余条「客户端前台被本应用覆盖层抢占」）。改为用 `GetParent` 正确判定顶层窗口，`attachLauncherOverlay` 改 `SW_SHOWNA` 只显示不激活；主窗聚焦仅在搜索编辑态才触碰关闭逻辑。修复后真机联调主窗聚焦 3 秒内抢占计数 0、前台稳定保持主窗，收纳夹搜索输入与点击恢复正常
+- **整个快捷方式功能区不见了** —— 收纳夹模式下若「启用快捷方式转盘 / 启用文件收纳区」开关处于关闭但仍有已收纳数据（用户把新方式里的旧入口开关关掉 / 历史遗留），左侧功能区按钮会被整块隐藏。现启动与切换到收纳夹模式时自动补开有数据的功能区开关（不移动、不恢复任何内容，原 106 条快捷方式与 110 条收纳记录完整保留）；同时修复 `applyPatch` 在 `settings:update` 先写 store 后读不到旧开关状态的问题（关闭功能恢复内容在旧模式下同样生效），并保证收纳夹模式下关开关只隐藏功能区、不清空/不恢复数据
+- **文件收纳里收纳的文件不见了** —— 筛选下拉被改成「文件夹」（或残留搜索/字母条件）时，只有「文件」类型的收纳区会整区空白且无提示。现：切换功能区、重新展开面板自动重置搜索 / 筛选 / 字母条件；空结果明确提示「当前共收纳 N 项，被搜索关键词 / 筛选 / 字母筛选隐藏」并提供「清除搜索与筛选，显示全部」按钮；筛选/排序下拉改动后自动失焦、滚轮不再误改选项
 
 **测试**
 
-- 收纳夹渲染页 67/67、设置页渲染 39/39、核心逻辑隔离 37/37、真机联调（真实 main.js）45/45；既有回归：转盘胶囊 20/20、设置页 69/69（0 控制台错误）；完整真机冒烟仍受本机测试沙箱屏蔽 reg.exe 限制未跑完，主进程链路由联调测试覆盖
+- 新增：覆盖层宿主回归 5/5（顶层窗口 `ensureLauncherOverlay` 连续返回 `ok`、不抢前台、定位精确）、收纳夹筛选/重置回归 14/14（筛选误置空结果提示 + 清除按钮、切换功能区/重开重置、下拉失焦防滚轮误改）、真机联调回归 15/15（复现用户现场：`launcher.enabled=false` + 106/110 数据启动自愈、两功能区齐全、2 个文件正常显示、主窗聚焦 3 秒抢占增量 0、搜索编辑焦点正常）
+- 既有回归全绿：收纳夹渲染 67/67、核心逻辑 41/41（新增关闭快照恢复与收纳夹模式关闭不丢数据 4 项）、设置页新控件 39/39、转盘胶囊 20/20、既有设置页 69/69、真机联调 46/46
 
 ---
 
@@ -33,6 +26,7 @@
 
 | 版本 | 国内加速下载 | GitHub 直连 |
 |---|---|---|
+| v1.25.1 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.1/WallpaperStudio-Setup-1.25.1.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.1/WallpaperStudio-Setup-1.25.1.exe) |
 | v1.25.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.0/WallpaperStudio-Setup-1.25.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.0/WallpaperStudio-Setup-1.25.0.exe) |
 | v1.24.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.24.0/WallpaperStudio-Setup-1.24.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.24.0/WallpaperStudio-Setup-1.24.0.exe) |
 | v1.23.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.23.0/WallpaperStudio-Setup-1.23.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.23.0/WallpaperStudio-Setup-1.23.0.exe) |

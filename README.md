@@ -6,7 +6,7 @@
 
 ![License](https://img.shields.io/badge/license-GPL--3.0--or--later-blue)
 ![Platform](https://img.shields.io/badge/platform-Windows%2010%2F11-0078D4)
-![Version](https://img.shields.io/badge/version-1.25.0-7c5cff)
+![Version](https://img.shields.io/badge/version-1.25.1-7c5cff)
 
 ## 官网
 
@@ -15,12 +15,12 @@
 
 ## 下载
 
-**最新版 v1.25.0 安装包**（Windows 10 / 11 · x64 · 约 280 MB · 内置全格式解码器 + 精选壁纸 · GPL-3.0 开源并明确禁止闭源商用）：
+**最新版 v1.25.1 安装包**（Windows 10 / 11 · x64 · 约 280 MB · 内置全格式解码器 + 精选壁纸 · GPL-3.0 开源并明确禁止闭源商用）：
 
-> 本版更新：**收纳夹界面重构** —— 「快捷方式收纳」「文件收纳」两个功能区按钮移到左侧边框，顶部操作按钮完整显示、点击不裁切；修复**展开后快速频闪**与**音律动效盖在收纳夹前面**；新增**收纳夹外观调节**（毛玻璃 / 液态玻璃 / 半透明、面板与收起图标不透明度、自定义背景图片支持 PNG/JPG/JPEG/WEBP/BMP/GIF/SVG/AVIF）、**闲时自动收起与自定义时长**，重做**收起后的小文件夹图标样式**；常用 App 快捷方式**默认排在最前**。
+> 本版修复：**收纳夹偶现频繁闪动、无法使用**（根因：顶层覆盖层窗口被误判为残留子窗口，每次看门狗/主窗聚焦都重新挂载并激活抢前台，与主窗焦点守卫高频拉锯；已正确判定宿主 + 不激活显示，彻底消除抢焦点循环）、**快捷方式功能区整个消失**（收纳夹模式下有收纳数据但功能区开关被关闭 → 启动自动补开，保留全部已收纳快捷方式）、**文件收纳里已收纳的文件不见了**（切换功能区/重新展开面板自动重置搜索与筛选；空结果提供「清除搜索与筛选，显示全部」；下拉框改动后失焦防滚轮误改）。
 
-- 国内加速①：[gh-proxy.com 下载](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.0/WallpaperStudio-Setup-1.25.0.exe)
-- 国内加速②：[ghfast.top 下载](https://ghfast.top/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.0/WallpaperStudio-Setup-1.25.0.exe)
+- 国内加速①：[gh-proxy.com 下载](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.1/WallpaperStudio-Setup-1.25.1.exe)
+- 国内加速②：[ghfast.top 下载](https://ghfast.top/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.1/WallpaperStudio-Setup-1.25.1.exe)
 - GitHub 直连：[Releases 页面](https://github.com/Alinyu330/wallpaper-studio/releases)（含全部历史版本）
 
 > 已安装旧版？客户端「设置 → 检查更新」即可应用内一键更新，无需重新下载安装包。
@@ -43,7 +43,7 @@
 
 - **桌面快捷方式转盘**（v1.5.0，v1.7.0/v1.8.0 增强，v1.15.0 列表搜索置顶，v1.21.1 重复收纳修复，v1.24.0 常用排序 + 底部胶囊）：快捷方式（.lnk/.url）与程序文件（.exe/.bat/.cmd）以转盘形式收纳在桌面（系统项：控制面板 / 回收站 / 网络 / 此电脑 亦可收纳）— 点击图标即可启动对应 App；按住图标条或拖动条左右拖动即可像转盘一样轮换（带惯性甩动）；拖动 ⋮ 手柄自由摆放位置；同屏数量 4~12 可调；图标取系统真实图标（无空白占位）、垂直倒影、去面板边框更沉浸；空闲自动收起为小胶囊并停靠屏幕中间底部（玻璃质感：图标 + 标签 + 数量），悬停 / 点击展开时默认回到最前、优先显示排在前面的常用 App，不遮挡窗口、不影响壁纸观感；设置页快捷方式列表带搜索栏，输入即过滤，搜到即可点星设为常用排到转盘最前（v1.17.0 修复：搜索不再打断中文输入法组词，命中行点星即生效；v1.18.1 修复搜索栏被键盘焦点抢占导致无法输入的问题）
 
-- **一体化「收纳夹」新收纳方式**（v1.24.0 新增，v1.25.0 界面/外观升级）：设置页顶部一键开关（默认关闭、保留原转盘与文件收纳区），桌面改用像文件夹一样的收纳夹 — 左侧边框放「快捷方式收纳」「文件收纳」两个功能区按钮，顶部框选 / 一键收纳 / 添加 / 全部恢复按钮完整显示；常用 App 默认排最前，支持搜索栏、筛选、字母筛选、多种排序与拖动自定义排序；支持毛玻璃 / 液态玻璃 / 半透明样式、面板与收起图标不透明度、自定义背景图片（PNG/JPG/JPEG/WEBP/BMP/GIF/SVG/AVIF）、闲时自动收起与自定义时长；支持一键收纳 / 框选收纳 / 添加 / 移除恢复 / 全部恢复与桌面拖拽自动分流
+- **一体化「收纳夹」新收纳方式**（v1.24.0 新增，v1.25.0 界面/外观升级，v1.25.1 稳定性修复：不再抢前台闪动 / 功能区自动恢复 / 切换与重开重置筛选）：设置页顶部一键开关（默认关闭、保留原转盘与文件收纳区），桌面改用像文件夹一样的收纳夹 — 左侧边框放「快捷方式收纳」「文件收纳」两个功能区按钮，顶部框选 / 一键收纳 / 添加 / 全部恢复按钮完整显示；常用 App 默认排最前，支持搜索栏、筛选、字母筛选、多种排序与拖动自定义排序；支持毛玻璃 / 液态玻璃 / 半透明样式、面板与收起图标不透明度、自定义背景图片（PNG/JPG/JPEG/WEBP/BMP/GIF/SVG/AVIF）、闲时自动收起与自定义时长；支持一键收纳 / 框选收纳 / 添加 / 移除恢复 / 全部恢复与桌面拖拽自动分流
 
 - **桌面文件收纳区**（v1.8.0 新增，v1.9.0 重构，v1.13.0 支持全部文件类型与空文件夹，v1.24.0 并入收纳夹体系）：桌面上的任意普通文件（含 0 字节空文件、无扩展名与未知类型）与文件夹收进独立浮层，与快捷方式转盘职责分离 — 文件夹 / 文件自动分组排列（支持按名称 / 修改时间 / 手动排序），网格列数与面板透明度可调；文件名完整两行显示；空闲先转半透明毛玻璃、再收缩为单个文件图标，悬停自动展开、点击弹出收纳内容；面板镜像倒影与调色可调；收纳的文件与空文件夹移动隐藏（可一键恢复），非空文件夹仅登记引用不移动内容、点开即进入文件夹；支持自由拖动与九宫格快捷定位
 
@@ -93,6 +93,7 @@
 
 | 版本 | 国内加速下载 | GitHub 直连 |
 |---|---|---|
+| v1.25.1 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.1/WallpaperStudio-Setup-1.25.1.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.1/WallpaperStudio-Setup-1.25.1.exe) |
 | v1.25.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.0/WallpaperStudio-Setup-1.25.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.25.0/WallpaperStudio-Setup-1.25.0.exe) |
 | v1.24.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.24.0/WallpaperStudio-Setup-1.24.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.24.0/WallpaperStudio-Setup-1.24.0.exe) |
 | v1.23.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.23.0/WallpaperStudio-Setup-1.23.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.23.0/WallpaperStudio-Setup-1.23.0.exe) |
@@ -135,6 +136,19 @@
 | v1.1.0 | [gh-proxy.com](https://gh-proxy.com/https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.1.0/WallpaperStudio-Setup-1.1.0.exe) | [直连](https://github.com/Alinyu330/wallpaper-studio/releases/download/v1.1.0/WallpaperStudio-Setup-1.1.0.exe) |
 
 > 各版本更新内容见下方「新增功能与修复问题」分节与 [官网更新日志](https://wallpaper-studio.pages.dev/#changelog)；更早版本（v1.0.0）见 [Releases 页面](https://github.com/Alinyu330/wallpaper-studio/releases)。
+
+## v1.25.1 修复收纳夹频繁闪动、快捷方式功能区消失与文件「不见」
+
+**修复问题**
+
+- **收纳夹偶现频繁闪动、无法正常使用** —— 根因：`ensureLauncherOverlay` 用 `GetAncestor(GA_PARENT)` 判断「是否残留子窗口」，顶层窗口该调用恒返回桌面窗口（非 0）→ 每次看门狗 / 主窗聚焦收尾都被误判为残留子窗口并重跑 `attachLauncherOverlay`（内部 `ShowWindow` 会激活窗口）→ 覆盖层反复抢前台，与主窗焦点守卫形成 ~92ms 高频拉锯（`engine.log` 每秒十余条「客户端前台被本应用覆盖层抢占」）。改为用 `GetParent` 正确判定顶层窗口，`attachLauncherOverlay` 改 `SW_SHOWNA` 只显示不激活；主窗聚焦仅在搜索编辑态才触碰关闭逻辑。修复后真机联调主窗聚焦 3 秒内抢占计数 0、前台稳定保持主窗，收纳夹搜索输入与点击恢复正常
+- **整个快捷方式功能区不见了** —— 收纳夹模式下若「启用快捷方式转盘 / 启用文件收纳区」开关处于关闭但仍有已收纳数据（用户把新方式里的旧入口开关关掉 / 历史遗留），左侧功能区按钮会被整块隐藏。现启动与切换到收纳夹模式时自动补开有数据的功能区开关（不移动、不恢复任何内容，原 106 条快捷方式与 110 条收纳记录完整保留）；同时修复 `applyPatch` 在 `settings:update` 先写 store 后读不到旧开关状态的问题（关闭功能恢复内容在旧模式下同样生效），并保证收纳夹模式下关开关只隐藏功能区、不清空/不恢复数据
+- **文件收纳里收纳的文件不见了** —— 筛选下拉被改成「文件夹」（或残留搜索/字母条件）时，只有「文件」类型的收纳区会整区空白且无提示。现：切换功能区、重新展开面板自动重置搜索 / 筛选 / 字母条件；空结果明确提示「当前共收纳 N 项，被搜索关键词 / 筛选 / 字母筛选隐藏」并提供「清除搜索与筛选，显示全部」按钮；筛选/排序下拉改动后自动失焦、滚轮不再误改选项
+
+**测试**
+
+- 新增：覆盖层宿主回归 5/5（顶层窗口 `ensureLauncherOverlay` 连续返回 `ok`、不抢前台、定位精确）、收纳夹筛选/重置回归 14/14（筛选误置空结果提示 + 清除按钮、切换功能区/重开重置、下拉失焦防滚轮误改）、真机联调回归 15/15（复现用户现场：`launcher.enabled=false` + 106/110 数据启动自愈、两功能区齐全、2 个文件正常显示、主窗聚焦 3 秒抢占增量 0、搜索编辑焦点正常）
+- 既有回归全绿：收纳夹渲染 67/67、核心逻辑 41/41（新增关闭快照恢复与收纳夹模式关闭不丢数据 4 项）、设置页新控件 39/39、转盘胶囊 20/20、既有设置页 69/69、真机联调 46/46
 
 ## v1.25.0 收纳夹布局与外观升级、频闪/Z 序修复
 

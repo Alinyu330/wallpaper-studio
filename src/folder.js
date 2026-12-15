@@ -71,7 +71,6 @@ class FolderHost {
     this._lastSize = { w: PANEL_W, h: 60 };
     this.metricsCalls = 0;   // 渲染页上报次数（诊断频闪用）
     this._pendingMetrics = null; // hwnd 就绪前收到的尺寸上报（ready-to-show 后补应用）
-    this._pendingMetrics = null; // hwnd 就绪前收到的尺寸上报（ready-to-show 后补应用）
     this.metricsMoves = 0;   // 实际执行的窗口 MoveWindow 次数
     this.onChanged = null;
     this.onCreateJob = null;

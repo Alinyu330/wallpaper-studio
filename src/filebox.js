@@ -209,9 +209,13 @@ class FileBoxHost {
     return path.join(dir, `${base}-${Date.now()}${ext}`);
   }
 
-  /** 应用配置。关闭功能 = 恢复全部收纳文件并清空收纳区 */
-  applyPatch(patch) {
-    const cur = this.cfg;
+  /**
+   * 应用配置。关闭功能 = 恢复全部收纳文件并清空收纳区
+   * @param {object} patch
+   * @param {object} [prevCfg] 变更前快照（见 launcher.applyPatch 同款说明）
+   */
+  applyPatch(patch, prevCfg) {
+    const cur = prevCfg ? { ...prevCfg } : this.cfg;
     const wasEnabled = !!cur.enabled;
     const next = { ...cur, ...patch };
     if (patch.items === undefined) next.items = cur.items;
@@ -220,7 +224,9 @@ class FileBoxHost {
       next.x = null;
       next.y = null;
     }
-    if (wasEnabled && next.enabled === false) {
+    // 一体化收纳夹开启时，该开关只控制「文件收纳功能区是否显示」，关闭不恢复/清空数据
+    const folderModeOn = !!(this.store.settings.folder && this.store.settings.folder.enabled);
+    if (wasEnabled && next.enabled === false && !folderModeOn) {
       // 关闭功能：收纳的文件/空文件夹移回桌面原位置（恢复显示），收纳区清空。
       // 失败项保留记录（实体仍在保管目录），下次"全部恢复"可重试；
       // 仅登记引用的非空文件夹本就未动过，直接移除记录即可。
